@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   ConflictException,
   Controller,
@@ -238,6 +239,44 @@ async function syncProductOptionsAndVariants(
         });
       }
     }
+  }
+
+  await assertVariantsMatchOptions(tx, tenantId, productId);
+}
+
+/**
+ * Every variant must pick exactly one value of each declared option, and no two variants
+ * of the same product may share a combination.
+ */
+async function assertVariantsMatchOptions(tx: TenantTransaction, tenantId: string, productId: string) {
+  const [options, variants] = await Promise.all([
+    tx.productOption.findMany({
+      where: { tenantId, productId },
+      select: { name: true, values: { select: { value: true } } },
+    }),
+    tx.productVariant.findMany({ where: { tenantId, productId }, select: { title: true, selectedOptions: true } }),
+  ]);
+  const allowed = new Map(options.map(({ name, values }) => [name, new Set(values.map(({ value }) => value))]));
+  const seen = new Set<string>();
+  for (const { title, selectedOptions } of variants) {
+    const selection = typeof selectedOptions === "object" && selectedOptions !== null && !Array.isArray(selectedOptions)
+      ? (selectedOptions as Record<string, unknown>)
+      : {};
+    const names = Object.keys(selection);
+    if (names.length !== allowed.size || names.some((name) => !allowed.has(name))) {
+      throw new BadRequestException(`Variant "${title}" must select exactly one value for each product option.`);
+    }
+    for (const name of names) {
+      const value = selection[name];
+      if (typeof value !== "string" || !allowed.get(name)?.has(value)) {
+        throw new BadRequestException(`Variant "${title}" uses an unknown value for option "${name}".`);
+      }
+    }
+    const combination = JSON.stringify(names.sort().map((name) => [name, selection[name]]));
+    if (seen.has(combination)) {
+      throw new BadRequestException("Two variants of the same product cannot share the same option values.");
+    }
+    seen.add(combination);
   }
 }
 

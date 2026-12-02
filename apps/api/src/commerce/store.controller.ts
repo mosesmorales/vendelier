@@ -164,6 +164,10 @@ export class StoreController {
             priceCents: variant.priceCents,
           });
         } else {
+          const variantCount = await tx.productVariant.count({ where: { tenantId, productId } });
+          if (variantCount > 0) {
+            throw new BadRequestException("This product has variants; choose one with variantId.");
+          }
           const product = await tx.product.update({
             where: { tenantId_id: { tenantId, id: productId }, stock: { gte: quantity } },
             data: { stock: { decrement: quantity } },

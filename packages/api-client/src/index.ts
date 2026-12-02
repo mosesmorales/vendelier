@@ -255,6 +255,15 @@ export const api = {
   checkout: (slug: string, body: CheckoutInput) =>
     request<Order>(`/store/${encodeURIComponent(slug)}/checkout`, { method: "POST", body }),
   platform: (token: string) => request<PlatformOverview>("/platform/overview", { token }),
+  platformTenants: (token: string, filters: { status?: "active" | "suspended"; q?: string } = {}) => {
+    const search = new URLSearchParams();
+    if (filters.status) search.set("status", filters.status);
+    if (filters.q) search.set("q", filters.q);
+    const query = search.toString();
+    return request<PlatformTenant[]>(`/platform/tenants${query ? `?${query}` : ""}`, { token });
+  },
+  platformAuditLogs: (token: string, limit?: number) =>
+    request<PlatformAuditEntry[]>(`/platform/audit-logs${limit ? `?limit=${limit}` : ""}`, { token }),
   setTenantStatus: (token: string, slug: string, status: "active" | "suspended", reason?: string) =>
     request<PlatformTenant>(`/platform/tenants/${encodeURIComponent(slug)}/status`, {
       method: "PATCH",
