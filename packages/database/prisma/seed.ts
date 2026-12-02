@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID, scrypt } from "node:crypto";
-import { createDatabase, MembershipRole, OrderStatus, ThemeScope } from "../src/index.js";
+import { createDatabase, MembershipRole, OrderStatus, ThemeRevisionState, ThemeScope } from "../src/index.js";
+import type { Prisma } from "../src/index.js";
 import { DEMO_PASSWORD, demoTenants, STAFF_ROLES, type DemoTenant } from "./seed-data.js";
 import { mediaAvailable, mediaSkipReason, renderDemoImage } from "./seed-media.js";
 
@@ -117,6 +118,73 @@ async function seedThemes(tx: Transaction, tenantId: string, ownerId: string, de
   }
 }
 
+/**
+ * Mismo tema Atelier, configuración distinta por tienda (secciones, orden y ajustes). Es un JSON parcial:
+ * lo que falta lo completan los valores por defecto del tema al leerlo. Si la tienda ya tiene tema editado, se respeta.
+ */
+const themeConfigs: Record<string, (demo: DemoTenant) => Record<string, unknown>> = {
+  "urban-kicks": (demo) => ({
+    settings: { bodyFont: "system", headingFont: "system", cornerStyle: "square" },
+    groups: { header: { sections: { header: { type: "header", settings: { tagline: demo.tagline } } }, order: ["header"] } },
+    templates: {
+      index: {
+        sections: {
+          hero_01: { type: "hero", settings: { title: "Nueva temporada, nuevo paso", subtitle: demo.tagline, buttonText: "Comprar ahora", buttonUrl: "/tiendas/urban-kicks", alignment: "left" } },
+          featured_01: { type: "featured-products", settings: { title: "Lo más buscado", limit: 8, columns: "4", showDescription: false } },
+        },
+        order: ["hero_01", "featured_01"],
+      },
+    },
+  }),
+  "casa-studio": (demo) => ({
+    settings: { bodyFont: "serif", headingFont: "serif", cornerStyle: "rounded" },
+    groups: { footer: { sections: { footer: { type: "footer", settings: { text: "Piezas hechas a mano en pequeños lotes.", showPoweredBy: true } } }, order: ["footer"] } },
+    templates: {
+      index: {
+        sections: {
+          hero_01: { type: "hero", settings: { title: demo.tagline, subtitle: "Cerámica, textiles y madera para tu casa.", buttonText: "", buttonUrl: "", alignment: "center" } },
+          story_01: { type: "rich-text", settings: { heading: "Hecho con calma", body: "Cada pieza pasa por las manos de quien la crea. Por eso no hay dos iguales.", alignment: "center" } },
+          featured_01: { type: "featured-products", settings: { title: "Colección del taller", limit: 6, columns: "3", showDescription: true } },
+        },
+        order: ["hero_01", "story_01", "featured_01"],
+      },
+    },
+  }),
+  bloom: (demo) => ({
+    settings: { bodyFont: "humanist", headingFont: "humanist", cornerStyle: "rounded" },
+    templates: {
+      index: {
+        sections: {
+          featured_01: { type: "featured-products", settings: { title: "De temporada", limit: 12, columns: "2", showDescription: true } },
+          hero_01: { type: "hero", settings: { title: demo.name, subtitle: demo.tagline, buttonText: "Ver el catálogo", buttonUrl: "/tiendas/bloom", alignment: "left" } },
+        },
+        order: ["featured_01", "hero_01"],
+      },
+    },
+  }),
+};
+
+async function seedStoreTheme(tx: Transaction, tenantId: string, ownerId: string, demo: DemoTenant, publishedAt: Date) {
+  if (await tx.storeTheme.findUnique({ where: { tenantId }, select: { tenantId: true } })) return;
+
+  const config = (themeConfigs[demo.slug]?.(demo) ?? {}) as Prisma.InputJsonValue;
+  const base = { tenantId, themeId: "atelier", themeVersion: "1.0.0", config, createdById: ownerId };
+  const live = await tx.themeRevision.create({
+    data: { ...base, number: 1, state: ThemeRevisionState.PUBLISHED, publishedAt, publishedById: ownerId },
+  });
+  const draft = await tx.themeRevision.create({ data: { ...base, number: 2 } });
+  await tx.storeTheme.create({
+    data: {
+      tenantId,
+      themeId: "atelier",
+      themeVersion: "1.0.0",
+      draftRevisionId: draft.id,
+      publishedRevisionId: live.id,
+      revisionCounter: 2,
+    },
+  });
+}
+
 async function seedProducts(tx: Transaction, tenantId: string, demo: DemoTenant) {
   for (const [index, input] of demo.products.entries()) {
     let product = await tx.product.findUnique({
@@ -227,6 +295,7 @@ try {
 
         const ownerId = await seedAccounts(tx, tenant.id, demo);
         await seedThemes(tx, tenant.id, ownerId, demo, tenant.publishedAt ?? publishedAt);
+        await seedStoreTheme(tx, tenant.id, ownerId, demo, tenant.publishedAt ?? publishedAt);
         await seedProducts(tx, tenant.id, demo);
         await seedOrders(tx, tenant.id, demo);
 
