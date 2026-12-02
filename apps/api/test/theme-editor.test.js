@@ -133,11 +133,13 @@ flowTest("persists theme drafts, publishes immutable revisions and rolls back pe
 
     // Publishing freezes the draft, opens a new one, and serves the live store from it.
     const { data: first } = await request("/studio/theme/publish", 200, { method: "POST", body: { version: withImageState.version }, cookie });
-    expect(first.published).toMatchObject({ number: 1, restoredFromNumber: null });
+    expect(first.published).toMatchObject({ number: 2, restoredFromNumber: null });
+    expect(initial.nextVersion).toBe(2);
+    expect(first.nextVersion).toBe(3);
     expect(first.published.config).toEqual(withImage);
-    expect(first.draft.number).toBe(2);
+    expect(first.draft.number).toBe(1);
     expect(first.draft.config).toEqual(withImage);
-    expect(first.history.map((item) => item.number)).toEqual([1]);
+    expect(first.history.map((item) => item.number)).toEqual([2]);
     const live = await request(`${storePath}/atelier`, 200);
     expect(live.data).toContain("Oferta &lt;hoy&gt; &amp; más");
     expect(live.data).toContain(`/api${storePath}/media/${heroImage.id}`);
@@ -157,21 +159,21 @@ flowTest("persists theme drafts, publishes immutable revisions and rolls back pe
     const { data: secondPublished } = await request("/studio/theme/publish", 200, {
       method: "POST", body: { version: secondSaved.version }, cookie,
     });
-    expect(secondPublished.history.map((item) => item.number)).toEqual([2, 1]);
+    expect(secondPublished.history.map((item) => item.number)).toEqual([3, 2]);
     expect((await request(`${storePath}/atelier`, 200)).data).toContain("Segunda versión");
     await request(`${storePath}/media/${heroImage.id}`, 404);
 
     // Rollback publishes the old configuration again as a new immutable revision.
-    const firstId = secondPublished.history.find((item) => item.number === 1).id;
+    const firstId = secondPublished.history.find((item) => item.number === 2).id;
     await request(`/studio/theme/revisions/${firstId}/restore`, 409, { method: "POST", body: { version: 0 }, cookie });
     await request(`/studio/theme/revisions/${randomUUID()}/restore`, 404, { method: "POST", body: { version: secondPublished.version }, cookie });
     await request(`/studio/theme/revisions/${firstId}/restore`, 404, { method: "POST", body: { version: 0 }, cookie: other.cookie });
     const { data: restored } = await request(`/studio/theme/revisions/${firstId}/restore`, 200, {
       method: "POST", body: { version: secondPublished.version }, cookie,
     });
-    expect(restored.published).toMatchObject({ number: 4, restoredFromNumber: 1 });
+    expect(restored.published).toMatchObject({ number: 4, restoredFromNumber: 2 });
     expect(restored.published.config).toEqual(withImage);
-    expect(restored.history.map((item) => item.number)).toEqual([4, 2, 1]);
+    expect(restored.history.map((item) => item.number)).toEqual([4, 3, 2]);
     expect((await request(`${storePath}/atelier`, 200)).data).toContain("Oferta &lt;hoy&gt; &amp; más");
     expect((await request(`${storePath}/media/${heroImage.id}`, 200)).data).toBe(webpFixture.toString());
     expect(restored.draft.config.templates.index.sections.hero_01.settings.title).toBe("Segunda versión");

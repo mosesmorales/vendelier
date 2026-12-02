@@ -172,6 +172,8 @@ export interface ThemeEditorState {
   descriptor: ThemeDescriptor;
   /** Counter every write must present; a stale one gets a 409. */
   version: number;
+  /** Number the next publication will get. */
+  nextVersion: number;
   draft: { id: string; number: number; config: ThemeConfig; updatedAt: string };
   published: (ThemeRevisionSummary & { config: ThemeConfig }) | null;
   history: ThemeRevisionSummary[];

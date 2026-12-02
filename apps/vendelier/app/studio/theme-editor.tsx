@@ -14,7 +14,7 @@ import {
   type ThemeSectionTree,
   type ThemeSettingValue,
 } from "@vendelier/api-client";
-import { actionClass, fieldClass, Notice, panelClass, quietClass, secondaryClass } from "@vendelier/ui";
+import { actionClass, fieldClass, Notice, panelClass, secondaryClass } from "@vendelier/ui";
 import { ArrowDown, ArrowUp, ArrowUpRight, History, Monitor, Plus, Settings2, Smartphone, Tablet, Trash2, Upload } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -347,7 +347,7 @@ export function ThemeEditor({ products, publicUrl }: ThemeEditorProps) {
 
           {confirming && (
             <div className={`${panelClass} grid gap-3`} role="group" aria-label="Confirmar publicación del tema">
-              <p className="font-semibold">¿Publicar el borrador como versión {state.draft.number} de tu tienda?</p>
+              <p className="font-semibold">¿Publicar el borrador como la versión {state.nextVersion} de tu tienda?</p>
               <p className="text-sm text-muted">Las secciones, su orden y los ajustes guardados se mostrarán a tus clientes. Podrás volver a una versión anterior desde el historial.</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" autoFocus className={actionClass} onClick={publish}>Confirmar publicación</button>
@@ -381,9 +381,9 @@ export function ThemeEditor({ products, publicUrl }: ThemeEditorProps) {
             </section>
           )}
 
-          <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[17rem_minmax(0,1fr)_20rem]">
+          <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[18rem_minmax(0,1fr)_19rem]">
             <nav aria-label="Secciones de la página" className={panelClass + " grid gap-3"}>
-              <div className={segmentedClass} role="group" aria-label="Página">
+              <div className={segmentedClass + " grid grid-cols-2"} role="group" aria-label="Página">
                 {descriptor.manifest.templates.map((id) => (
                   <button key={id} type="button" aria-pressed={id === template} className={segmentClass + " flex-1"} onClick={() => { setTemplate(id); setSelection({ kind: "settings" }); }}>
                     {templateLabels[id] ?? id}
@@ -406,21 +406,23 @@ export function ThemeEditor({ products, publicUrl }: ThemeEditorProps) {
                     const name = descriptor.sections[instance.type]?.name ?? instance.type;
                     const active = selection.kind === "section" && selection.treeId === template && selection.sectionId === sectionId;
                     return (
-                      <li key={sectionId} className="flex items-center gap-0.5">
-                        <div className="min-w-0 flex-1">
-                          <SectionRow label={name} detail={summary(instance.settings)} active={active} onSelect={() => setSelection({ kind: "section", tree: "templates", treeId: template, sectionId })} />
-                        </div>
-                        <button type="button" className={quietClass} aria-label={`Subir ${name}`} title="Subir" disabled={blocked || index === 0} onClick={() => moveSection(template, index, -1)}><ArrowUp size={15} aria-hidden="true" /></button>
-                        <button type="button" className={quietClass} aria-label={`Bajar ${name}`} title="Bajar" disabled={blocked || index === tree.order.length - 1} onClick={() => moveSection(template, index, 1)}><ArrowDown size={15} aria-hidden="true" /></button>
-                        <button type="button" className={quietClass} aria-label={`Quitar ${name}`} title="Quitar" disabled={blocked} onClick={() => removeSection(template, sectionId)}><Trash2 size={15} aria-hidden="true" /></button>
+                      <li key={sectionId} className="grid gap-0.5">
+                        <SectionRow label={name} detail={summary(instance.settings)} active={active} onSelect={() => setSelection({ kind: "section", tree: "templates", treeId: template, sectionId })} />
+                        {active && (
+                          <div className="flex flex-wrap gap-1 px-1.5 pb-1" role="group" aria-label={`Acciones de ${name}`}>
+                            <button type="button" className={secondaryClass} aria-label={`Subir ${name}`} disabled={blocked || index === 0} onClick={() => moveSection(template, index, -1)}><ArrowUp size={15} aria-hidden="true" /> Subir</button>
+                            <button type="button" className={secondaryClass} aria-label={`Bajar ${name}`} disabled={blocked || index === tree.order.length - 1} onClick={() => moveSection(template, index, 1)}><ArrowDown size={15} aria-hidden="true" /> Bajar</button>
+                            <button type="button" className={secondaryClass} aria-label={`Quitar ${name}`} disabled={blocked} onClick={() => removeSection(template, sectionId)}><Trash2 size={15} aria-hidden="true" /> Quitar</button>
+                          </div>
+                        )}
                       </li>
                     );
                   })}
                   {tree?.order.length === 0 && <li className="px-2.5 py-1 text-sm text-muted">Esta página no tiene secciones.</li>}
                 </ul>
                 {sectionTypes.length > 0 && (
-                  <div className="mt-1 flex items-end gap-2 px-1">
-                    <label className="grid min-w-0 flex-1 gap-1 text-xs font-semibold">
+                  <div className="mt-1 grid gap-2 px-1">
+                    <label className="grid min-w-0 gap-1 text-xs font-semibold">
                       <span>Agregar sección</span>
                       <select className={fieldClass} value={adding} disabled={blocked} onChange={(event) => setAdding(event.target.value)}>
                         <option value="">Elige una…</option>

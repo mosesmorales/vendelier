@@ -25,6 +25,8 @@ export interface ThemeRevisionView {
 export interface ThemeEditorState {
   /** Counter the next write must present; any write that used an older value gets a 409. */
   version: number;
+  /** Number the next publication will get. Numbers only grow, even after a rollback. */
+  nextVersion: number;
   draft: { id: string; number: number; config: ThemeConfig; updatedAt: string };
   published: ThemeRevisionView | null;
   history: Array<Omit<ThemeRevisionView, "config">>;
@@ -114,6 +116,7 @@ export async function readEditorState(tx: Transaction, tenantId: string, userId:
   });
   return {
     version: store.draftVersion,
+    nextVersion: store.revisionCounter + 1,
     draft: {
       id: store.draftRevision.id,
       number: store.draftRevision.number,
@@ -164,7 +167,8 @@ export async function saveDraft(
 }
 
 /**
- * Freezes the draft as the new live revision and opens a fresh draft with the same content.
+ * Publishes a copy of the draft as a new immutable revision and moves the live pointer to it. The working draft
+ * stays editable. Every publication gets the next number, so numbers keep growing after a rollback.
  * Validation runs again on the stored draft, so an invalid revision can never replace the published one.
  */
 export async function publishDraft(tx: Transaction, tenantId: string, userId: string, expectedVersion: number) {
@@ -175,37 +179,23 @@ export async function publishDraft(tx: Transaction, tenantId: string, userId: st
     include: { draftRevision: true },
   });
   const { config, mediaIds } = await checkedConfig(tx, tenantId, store.draftRevision.config);
-  const now = new Date();
-  await tx.themeRevision.update({
-    where: { tenantId_id: { tenantId, id: store.draftRevisionId } },
-    data: {
-      config: config as unknown as Prisma.InputJsonValue,
-      mediaIds,
-      state: ThemeRevisionState.PUBLISHED,
-      publishedAt: now,
-      publishedById: userId,
-    },
-  });
-  const nextDraft = await tx.themeRevision.create({
+  const published = await tx.themeRevision.create({
     data: {
       tenantId,
       themeId: store.themeId,
       themeVersion: ATELIER_THEME_VERSION,
       number: store.revisionCounter + 1,
-      state: ThemeRevisionState.DRAFT,
+      state: ThemeRevisionState.PUBLISHED,
       config: config as unknown as Prisma.InputJsonValue,
       mediaIds,
       createdById: userId,
+      publishedById: userId,
+      publishedAt: new Date(),
     },
   });
   await tx.storeTheme.update({
     where: { tenantId },
-    data: {
-      publishedRevisionId: store.draftRevisionId,
-      draftRevisionId: nextDraft.id,
-      revisionCounter: store.revisionCounter + 1,
-      themeVersion: ATELIER_THEME_VERSION,
-    },
+    data: { publishedRevisionId: published.id, revisionCounter: store.revisionCounter + 1 },
   });
 }
 
