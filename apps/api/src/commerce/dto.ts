@@ -199,6 +199,30 @@ export class UpdateTenantStatusDto {
   reason?: string;
 }
 
+export class ListTenantsQueryDto {
+  @ApiPropertyOptional({ enum: ["active", "suspended"] })
+  @IsOptional()
+  @IsIn(["active", "suspended"])
+  status?: "active" | "suspended";
+
+  @ApiPropertyOptional({ maxLength: 120, description: "Filters by store name or slug (case-insensitive)." })
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(120)
+  q?: string;
+}
+
+export class AuditLogsQueryDto {
+  @ApiPropertyOptional({ minimum: 1, maximum: 200, default: 50 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  limit?: number;
+}
+
 class CheckoutItemDto {
   @ApiProperty({ format: "uuid" })
   @NormalizeUuid()

@@ -18,7 +18,10 @@ export async function createApp(
   routing: ApiRoutingOptions = {},
 ): Promise<INestApplication> {
   const publicOrigin = resolvePublicOrigin(routing.publicOrigin);
-  const defaultOrigins = [3000, 3001, 3002, 3003].map((port) => `http://localhost:${port}`);
+  const defaultOrigins = [3000, 3001, 3002, 3003].flatMap((port) => [
+    `http://localhost:${port}`,
+    `http://127.0.0.1:${port}`,
+  ]);
   const configuredOrigins = process.env.API_CORS_ORIGINS?.split(",");
   const origins = new Set((routing.corsOrigins ?? configuredOrigins ?? defaultOrigins)
     .map((origin) => origin.trim()).filter(Boolean));
