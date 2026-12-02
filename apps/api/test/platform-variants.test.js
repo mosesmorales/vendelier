@@ -153,7 +153,9 @@ flowTest("lets platform admins list, suspend and reactivate stores with an audit
     await request("/studio/overview", 401, { cookie: owner.cookie });
     expect((await request(`/platform/tenants?status=suspended&q=${owner.slug}`, 200, admin)).data).toHaveLength(1);
 
-    const afterSuspend = (await request("/platform/audit-logs?limit=5", 200, admin)).data;
+    // Newest entry for this store, regardless of what other stores (or the seed) logged.
+    const afterSuspend = (await request("/platform/audit-logs?limit=200", 200, admin)).data
+      .filter(({ targetSlug }) => targetSlug === owner.slug);
     expect(afterSuspend[0]).toMatchObject({
       actor: "demo-admin",
       action: "tenant.suspended",
