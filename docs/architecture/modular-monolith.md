@@ -18,7 +18,7 @@ flowchart LR
 
 ## Servidores y persistencia
 
-- `apps/vendelier` ejecuta Next.js directamente (`next dev --turbopack` en desarrollo y `next start` en producción). El Route Handler `app/api/[...path]/route.ts` reenvía en tiempo de ejecución todas las solicitudes `/api/*` a `API_INTERNAL_URL` (por defecto `http://127.0.0.1:4000`), preservando cookies, cabeceras `Authorization`/`Origin`, respuestas binarias (`image/webp`) y HTML de Atelier.
+- `apps/vendelier` ejecuta Next.js directamente (`apps/vendelier/scripts/dev.mjs` y `start.mjs`, que cargan el `.env` de la raíz y envuelven `next dev --turbopack` y `next start`). El Route Handler `app/api/[...path]/route.ts` reenvía en tiempo de ejecución todas las solicitudes `/api/*` a `API_INTERNAL_URL` (por defecto `http://127.0.0.1:4000`), preservando cookies, cabeceras `Authorization`/`Origin`, respuestas binarias (`image/webp`) y HTML de Atelier.
 - `apps/api` (`src/main.ts`) arranca NestJS de forma independiente en `API_HOST:API_PORT` (por defecto `127.0.0.1:4000`) con `globalPrefix: "api"` (configurable vía `API_PREFIX`) y validación de `Origin` y CORS para el frontend. El paquete también exporta `createApp()` para las pruebas automatizadas.
 - `packages/database` conserva PostgreSQL, Prisma 7, las migraciones y los roles. Las operaciones por empresa resuelven el contexto a partir de la sesión o del slug publicado y aplican RLS con contexto limitado a la transacción (`withTenant`).
 - Para ejecutar en producción, ejecuta `pnpm build` y luego `pnpm start` (que inicia ambos procesos vía Turborepo), o despliega `@vendelier/app` y `@vendelier/api` por separado configurando `API_INTERNAL_URL` en el frontend y `VENDELIER_ORIGIN` / `API_CORS_ORIGINS` en el backend.
@@ -27,9 +27,9 @@ flowchart LR
 
 | Variable | App | Uso |
 | --- | --- | --- |
-| `VENDELIER_HOST` | Frontend | Dirección de escucha de Next.js en producción. Por defecto `127.0.0.1`. |
-| `VENDELIER_PORT` | Frontend | Puerto de Next.js en producción. Por defecto `3000`. |
-| `API_INTERNAL_URL` | Frontend | URL base del backend usada en runtime por `/api/[...path]`. Por defecto `http://127.0.0.1:4000`. |
+| `VENDELIER_HOST` | Frontend | Dirección de escucha de Next.js (dev y producción). Por defecto `127.0.0.1`. |
+| `VENDELIER_PORT` | Frontend | Puerto de Next.js (dev y producción). Por defecto `3000`. |
+| `API_INTERNAL_URL` | Frontend | URL base del backend usada en runtime por `/api/[...path]`. Se lee del `.env` de la raíz; si falta, usa `http://API_HOST:API_PORT` (por defecto `http://127.0.0.1:4000`). |
 | `API_PREFIX` | Backend | Prefijo global de la API. Por defecto `api`; el proxy de Next.js asume `/api`. |
 | `API_HOST` | Backend | Dirección de escucha de NestJS. Por defecto `127.0.0.1`. |
 | `API_PORT` | Backend | Puerto de NestJS. Por defecto `4000`. |

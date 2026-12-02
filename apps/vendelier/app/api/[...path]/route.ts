@@ -3,7 +3,9 @@ import type { NextRequest } from "next/server";
 export const dynamic = "force-dynamic";
 
 function apiBaseUrl() {
-  return (process.env.API_INTERNAL_URL ?? "http://127.0.0.1:4000").replace(/\/+$/, "");
+  // The root .env is loaded by scripts/run-next.mjs; without API_INTERNAL_URL fall back to API_HOST/API_PORT.
+  const fallback = `http://${process.env.API_HOST ?? "127.0.0.1"}:${process.env.API_PORT ?? "4000"}`;
+  return (process.env.API_INTERNAL_URL ?? fallback).replace(/\/+$/, "");
 }
 
 async function proxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
