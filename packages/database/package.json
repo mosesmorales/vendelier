@@ -17,7 +17,7 @@
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
     "db:seed": "prisma db seed",
-    "db:test": "node --env-file-if-exists=../../.env --import tsx --test prisma/tenant-isolation.test.ts"
+    "db:test": "node --env-file-if-exists=../../.env --import tsx --test prisma/tenant-isolation.test.ts prisma/catalog-and-platform.test.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
