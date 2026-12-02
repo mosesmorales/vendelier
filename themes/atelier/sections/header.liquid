@@ -1,0 +1,10 @@
+<header class="site-header">
+  <a class="brand" href="{{ routes.root_url | safe_url }}">
+    {% if section.settings.showLogo and shop.logo_url %}<img class="logo" src="{{ shop.logo_url | image_url }}" alt="" width="56" height="56">{% endif %}
+    <span>{{ shop.name }}</span>
+  </a>
+  {% if section.settings.tagline != blank %}<p class="tagline">{{ section.settings.tagline }}</p>{% endif %}
+  {% if section.settings.showCatalogLink and request.design_mode == false %}
+    <a class="header-link" href="{{ routes.catalog_url | safe_url }}">{{ 'general.go_to_store' | t }}</a>
+  {% endif %}
+</header>

@@ -1,0 +1,18 @@
+{
+  "name": "Texto",
+  "enabledOn": ["index"],
+  "settings": [
+    { "id": "heading", "type": "text", "label": "Título", "default": "Hecho con cuidado", "maxLength": 120 },
+    { "id": "body", "type": "textarea", "label": "Texto", "default": "Cuéntale a tus clientes qué hace especial a tu negocio.", "maxLength": 1200 },
+    {
+      "id": "alignment",
+      "type": "select",
+      "label": "Alineación",
+      "options": [
+        { "value": "left", "label": "Izquierda" },
+        { "value": "center", "label": "Centro" }
+      ],
+      "default": "left"
+    }
+  ]
+}

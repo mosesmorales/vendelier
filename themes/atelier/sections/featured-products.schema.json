@@ -1,7 +1,20 @@
 {
   "name": "Productos destacados",
+  "enabledOn": ["index"],
   "settings": [
-    { "id": "title", "type": "text", "label": "Título de sección", "default": "Catálogo" },
-    { "id": "limit", "type": "range", "label": "Máximo de productos", "min": 1, "max": 24, "default": 24 }
+    { "id": "title", "type": "text", "label": "Título de sección", "default": "Catálogo", "maxLength": 120 },
+    { "id": "limit", "type": "range", "label": "Máximo de productos", "min": 1, "max": 24, "step": 1, "default": 24 },
+    {
+      "id": "columns",
+      "type": "select",
+      "label": "Columnas",
+      "options": [
+        { "value": "2", "label": "2" },
+        { "value": "3", "label": "3" },
+        { "value": "4", "label": "4" }
+      ],
+      "default": "3"
+    },
+    { "id": "showDescription", "type": "checkbox", "label": "Mostrar descripción", "default": true }
   ]
 }

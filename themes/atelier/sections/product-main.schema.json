@@ -1,0 +1,10 @@
+{
+  "name": "Detalle de producto",
+  "enabledOn": ["product"],
+  "limit": 1,
+  "settings": [
+    { "id": "buttonText", "type": "text", "label": "Texto del botón de compra", "default": "Comprar en la tienda", "maxLength": 40 },
+    { "id": "showVariants", "type": "checkbox", "label": "Mostrar variantes", "default": true },
+    { "id": "showSku", "type": "checkbox", "label": "Mostrar SKU", "default": false }
+  ]
+}

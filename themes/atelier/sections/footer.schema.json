@@ -1,0 +1,9 @@
+{
+  "name": "Pie de página",
+  "enabledOn": ["footer"],
+  "limit": 1,
+  "settings": [
+    { "id": "text", "type": "textarea", "label": "Texto", "default": "", "maxLength": 400 },
+    { "id": "showPoweredBy", "type": "checkbox", "label": "Mostrar «creada con Vendelier»", "default": true }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "name": "Productos relacionados",
+  "enabledOn": ["product"],
+  "limit": 1,
+  "settings": [
+    { "id": "title", "type": "text", "label": "Título de sección", "default": "También te puede gustar", "maxLength": 120 },
+    { "id": "limit", "type": "range", "label": "Máximo de productos", "min": 1, "max": 8, "step": 1, "default": 4 }
+  ]
+}

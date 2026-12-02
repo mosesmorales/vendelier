@@ -1,7 +1,12 @@
-<section class="hero" aria-label="{{ section.settings.title }}">
-  {% if shop.banner_url %}<img class="banner" src="{{ shop.banner_url | image_url }}" alt="">{% endif %}
-  {% if section.settings.title != blank %}<p class="caption">{{ section.settings.title }}</p>{% endif %}
-  {% if section.settings.buttonUrl != blank and section.settings.buttonText != blank %}
-    <p><a href="{{ section.settings.buttonUrl | safe_url }}">{{ section.settings.buttonText }}</a></p>
-  {% endif %}
+{% assign hero_image = section.settings.image %}
+{% if hero_image == blank %}{% assign hero_image = shop.banner_url %}{% endif %}
+<section class="hero hero--{{ section.settings.alignment }}" aria-labelledby="{{ section.id }}-title">
+  {% if hero_image != blank %}<img class="banner" src="{{ hero_image | image_url }}" alt="">{% endif %}
+  <div class="hero-body">
+    <h1 id="{{ section.id }}-title">{% if section.settings.title != blank %}{{ section.settings.title }}{% else %}{{ shop.name }}{% endif %}</h1>
+    {% if section.settings.subtitle != blank %}<p>{{ section.settings.subtitle }}</p>{% endif %}
+    {% if section.settings.buttonUrl != blank and section.settings.buttonText != blank %}
+      <p><a class="button" href="{{ section.settings.buttonUrl | safe_url }}">{{ section.settings.buttonText }}</a></p>
+    {% endif %}
+  </div>
 </section>

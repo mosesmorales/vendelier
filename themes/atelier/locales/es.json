@@ -1,0 +1,18 @@
+{
+  "general": {
+    "skip_to_content": "Ir al contenido",
+    "draft_badge": "Borrador de Atelier",
+    "go_to_store": "Ir a la tienda",
+    "back_to_home": "Volver al inicio",
+    "available": "Disponible",
+    "sold_out": "Agotado",
+    "no_products": "Este catálogo todavía no tiene productos.",
+    "powered_by": "Tienda creada con Vendelier"
+  },
+  "product": {
+    "options": "Opciones",
+    "variants": "Variantes",
+    "from_price": "Desde {{price}}",
+    "sku": "SKU {{sku}}"
+  }
+}

@@ -1,0 +1,24 @@
+<section class="product-main" aria-labelledby="{{ section.id }}-title">
+  <div class="product-media">
+    {% if product.image_url %}<img class="product-image" src="{{ product.image_url | image_url }}" alt="">{% endif %}
+  </div>
+  <div class="product-info">
+    <p><a href="{{ routes.root_url | safe_url }}">{{ 'general.back_to_home' | t }}</a></p>
+    <h1 id="{{ section.id }}-title">{{ product.name }}</h1>
+    <p class="product-price">{% render price.liquid, product: product %}</p>
+    <p>{% if product.available %}{{ 'general.available' | t }}{% else %}{{ 'general.sold_out' | t }}{% endif %}</p>
+    {% if product.description != blank %}<p>{{ product.description }}</p>{% endif %}
+    {% if section.settings.showSku and product.sku != blank %}<p class="caption">{{ 'product.sku' | t: sku: product.sku }}</p>{% endif %}
+    {% if section.settings.showVariants and product.variants.size > 0 %}
+      <h2>{{ 'product.variants' | t }}</h2>
+      <ul class="variant-list">
+        {% for variant in product.variants %}
+          <li><span>{{ variant.title }}</span> <strong>{{ variant.price_cents | money }}</strong>{% unless variant.available %} <span class="caption">{{ 'general.sold_out' | t }}</span>{% endunless %}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if request.design_mode == false and section.settings.buttonText != blank %}
+      <p><a class="button" href="{{ routes.catalog_url | safe_url }}">{{ section.settings.buttonText }}</a></p>
+    {% endif %}
+  </div>
+</section>

@@ -1,0 +1,18 @@
+{
+  "general": {
+    "skip_to_content": "Skip to content",
+    "draft_badge": "Atelier draft",
+    "go_to_store": "Go to the store",
+    "back_to_home": "Back to home",
+    "available": "In stock",
+    "sold_out": "Sold out",
+    "no_products": "This catalogue has no products yet.",
+    "powered_by": "Store built with Vendelier"
+  },
+  "product": {
+    "options": "Options",
+    "variants": "Variants",
+    "from_price": "From {{price}}",
+    "sku": "SKU {{sku}}"
+  }
+}
