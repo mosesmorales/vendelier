@@ -14,6 +14,7 @@ import {
   ParseUUIDPipe,
   Post,
   Res,
+  UseGuards,
 } from "@nestjs/common";
 import { ApiProduces, ApiTags } from "@nestjs/swagger";
 import { ThemeScope, findPublishedTenant, withTenant } from "@vendelier/database";
@@ -25,6 +26,7 @@ import { hasDatabaseError } from "./database-errors.js";
 import { DatabaseService } from "./database.service.js";
 import { CheckoutDto, MAX_DATABASE_INT, isTenantSlug } from "./dto.js";
 import { webpFile } from "./media-access.js";
+import { RateLimit, RateLimitGuard } from "./rate-limit.js";
 import { publishedThemeConfig } from "./theme-revisions.js";
 import { orderView, productInclude, productView, tenantView } from "./views.js";
 
@@ -94,6 +96,8 @@ export class StoreController {
   }
 
   @Post(":slug/checkout")
+  @UseGuards(RateLimitGuard)
+  @RateLimit("checkout")
   async checkout(@Param("slug") slug: string, @Body() input: CheckoutDto) {
     const { id: tenantId } = await this.requirePublishedTenant(slug);
     if (input.payment === "declined") {

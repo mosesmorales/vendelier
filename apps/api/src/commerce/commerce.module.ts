@@ -5,6 +5,7 @@ import { AuthController } from "./auth.controller.js";
 import { AuthService } from "./auth.service.js";
 import { DatabaseService } from "./database.service.js";
 import { PlatformController } from "./platform.controller.js";
+import { RateLimitGuard } from "./rate-limit.js";
 import { StoreController } from "./store.controller.js";
 import { StudioMediaController } from "./studio-media.controller.js";
 import { StudioController } from "./studio.controller.js";
@@ -22,6 +23,6 @@ import { ThemeEditorController } from "./theme-editor.controller.js";
     StoreController,
     PlatformController,
   ],
-  providers: [AuthService, DatabaseService, MediaStorageService],
+  providers: [RateLimitGuard, AuthService, DatabaseService, MediaStorageService],
 })
 export class CommerceModule {}
