@@ -30,7 +30,7 @@ pnpm --filter @vendelier/database db:test              # aislamiento RLS (requie
 $env:API_FLOW_TEST=1; pnpm --filter @vendelier/api test  # flujo de comercio contra PostgreSQL
 ```
 
-Requisitos: Node 24.21.0, pnpm 10.28.0, PostgreSQL 17. `SESSION_SECRET` y `DEMO_ADMIN_TOKEN` deben ser distintos y de al menos 32 caracteres. Si usas `http://127.0.0.1:3000`, define `VENDELIER_ORIGIN=http://127.0.0.1:3000` (si no, la API puede rechazar escrituras por `Origin`). Cuentas demo: `owner@urbankicks.mx`, `owner@casastudio.mx`, `owner@bloom.mx` (`VendelierDemo2026!`).
+Requisitos: Node 24.21.0, pnpm 10.28.0, PostgreSQL 17. `SESSION_SECRET` y `DEMO_ADMIN_TOKEN` deben ser distintos y de al menos 32 caracteres. `localhost` y `127.0.0.1` (puertos 3000 a 3003) ya son orígenes permitidos por defecto; `VENDELIER_ORIGIN` solo hace falta con otro origen público o en despliegue. Cuentas demo: `owner@urbankicks.mx`, `owner@casastudio.mx`, `owner@bloom.mx` (`VendelierDemo2026!`).
 
 ## Reglas que no se rompen
 

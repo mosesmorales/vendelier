@@ -43,8 +43,8 @@ En desarrollo, `pnpm dev` inicia Next.js y NestJS en paralelo con recarga autom�
 ## Origen, CORS y cookies
 
 - El navegador solo se comunica con el origen de Next.js. La cookie `vendelier_session` es HTTP-only, `SameSite=Lax` y se marca `Secure` cuando `SESSION_COOKIE_SECURE=true`.
-- En métodos que escriben (`POST`, `PATCH`, `PUT`, `DELETE`), el backend rechaza con 403 un encabezado `Origin` que no coincida con `VENDELIER_ORIGIN`, con el origen derivado del `Host` de la petición ni con la lista `API_CORS_ORIGINS`. Sin configuración, la lista predeterminada es `http://localhost:3000` a `http://localhost:3003`.
-- El Route Handler elimina `Host` y reenvía `Origin`. Por eso el origen que ve el backend es el del navegador (por ejemplo `http://127.0.0.1:3000`) mientras el `Host` es el del backend (`127.0.0.1:4000`): **en desarrollo con `127.0.0.1` y en cualquier despliegue hay que definir `VENDELIER_ORIGIN` con el origen público del frontend**. Comprobado con `createApp()`: un `POST` con `Origin: http://127.0.0.1:3000` y sin `VENDELIER_ORIGIN` responde 403, mientras que `http://localhost:3000` pasa la verificación.
+- En métodos que escriben (`POST`, `PATCH`, `PUT`, `DELETE`), el backend rechaza con 403 un encabezado `Origin` que no coincida con `VENDELIER_ORIGIN`, con el origen derivado del `Host` de la petición ni con la lista `API_CORS_ORIGINS`. Sin configuración, la lista predeterminada es `http://localhost` y `http://127.0.0.1` en los puertos `3000` a `3003`.
+- El Route Handler elimina `Host` y reenvía `Origin`. Por eso el origen que ve el backend es el del navegador (por ejemplo `http://127.0.0.1:3000`) mientras el `Host` es el del backend (`127.0.0.1:4000`): **en cualquier despliegue hay que definir `VENDELIER_ORIGIN` con el origen público del frontend**; en desarrollo, `localhost` y `127.0.0.1` (puertos `3000` a `3003`) pasan la verificación sin configurarlo.
 - El backend ignora `X-Forwarded-*` al calcular el origen para evitar suplantaciones. Detrás de un proxy TLS, usa `VENDELIER_ORIGIN=https://...` y `SESSION_COOKIE_SECURE=true`.
 
 ## Prueba inicial del motor de temas
