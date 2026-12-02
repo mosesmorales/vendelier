@@ -135,7 +135,8 @@ export function respondWithAtelier(response: ServerResponse, page: RenderedPage)
     "img-src 'self'",
     `style-src 'sha256-${page.styleHash}'`,
     page.preview ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
-    ...(page.preview ? ["sandbox"] : []),
+    // No scripts can run (default-src none, no allow-scripts); same-origin only lets the preview load tenant media with the session cookie.
+    ...(page.preview ? ["sandbox allow-same-origin"] : []),
   ].join("; "));
   return page.html;
 }

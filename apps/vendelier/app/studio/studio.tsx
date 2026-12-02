@@ -3,7 +3,7 @@
 import { api, errorMessage, errorStatus, studioMediaUrl, storeUrl, websiteLoginUrl, websiteUrl, type AppearanceTheme, type Order, type Product, type ProductInput, type StudioOverview } from "@vendelier/api-client";
 import { actionClass, appearanceStyle, DashboardShell, dashboardLinkClass, fieldClass, formatDate, formatMoney, MediaImage, Notice, panelClass, quietClass, secondaryClass } from "@vendelier/ui";
 import { VendelierWordmark } from "@vendelier/ui/brand";
-import { ArrowUpRight, Copy, LayoutDashboard, LogOut, Package, Palette, Receipt, RefreshCw, Users } from "lucide-react";
+import { ArrowUpRight, Copy, LayoutDashboard, LayoutTemplate, LogOut, Package, Palette, Receipt, RefreshCw, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -11,6 +11,7 @@ import { AppearanceEditor } from "./appearance-editor";
 import { OverviewPanel } from "./overview-panel";
 import { ProductEditor } from "./product-editor";
 import { TeamPanel } from "./team-panel";
+import { ThemeEditor } from "./theme-editor";
 
 
 const sectionLinks = [
@@ -18,6 +19,7 @@ const sectionLinks = [
   { id: "catalogo", label: "Catálogo e inventario", Icon: Package },
   { id: "pedidos", label: "Pedidos", Icon: Receipt },
   { id: "apariencia", label: "Apariencia y marca", Icon: Palette },
+  { id: "tema", label: "Tema y secciones", Icon: LayoutTemplate },
   { id: "equipo", label: "Equipo y permisos", Icon: Users },
 ] as const;
 
@@ -384,6 +386,10 @@ export function Studio() {
 
           <div id="apariencia" hidden={section !== "apariencia"}>
             <AppearanceEditor key={overview.tenant.slug} studioName={overview.tenant.name} publicUrl={publicUrl} products={overview.products} onPublishStudio={applyStudioTheme} />
+          </div>
+
+          <div id="tema" hidden={section !== "tema"}>
+            {section === "tema" && <ThemeEditor key={overview.tenant.slug} products={overview.products} publicUrl={publicUrl} />}
           </div>
 
           <div id="equipo" hidden={section !== "equipo"}>

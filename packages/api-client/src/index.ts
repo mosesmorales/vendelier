@@ -116,6 +116,72 @@ export interface ThemeState {
 
 export type AppearanceState = Record<ThemeScope, ThemeState>;
 
+export type ThemeSettingValue = string | number | boolean | null;
+
+export interface ThemeSettingField {
+  id: string;
+  type: "text" | "textarea" | "url" | "range" | "select" | "checkbox" | "color" | "image_picker";
+  label: string;
+  info?: string;
+  default?: ThemeSettingValue;
+  min?: number;
+  max?: number;
+  step?: number;
+  maxLength?: number;
+  options?: { value: string; label: string }[];
+}
+
+export interface ThemeSectionSchema {
+  name: string;
+  enabledOn: string[];
+  limit?: number;
+  settings: ThemeSettingField[];
+}
+
+export interface ThemeSectionInstance {
+  type: string;
+  settings: Record<string, ThemeSettingValue>;
+}
+
+export interface ThemeSectionTree {
+  sections: Record<string, ThemeSectionInstance>;
+  order: string[];
+}
+
+export interface ThemeConfig {
+  settings: Record<string, ThemeSettingValue>;
+  templates: Record<string, ThemeSectionTree>;
+  groups: Record<string, ThemeSectionTree>;
+}
+
+export interface ThemeDescriptor {
+  manifest: { id: string; name: string; version: string; templates: string[]; groups: string[] };
+  settings: { name: string; settings: ThemeSettingField[] };
+  sections: Record<string, ThemeSectionSchema>;
+  defaults: ThemeConfig;
+}
+
+export interface ThemeRevisionSummary {
+  id: string;
+  number: number;
+  publishedAt: string | null;
+  restoredFromNumber: number | null;
+}
+
+export interface ThemeEditorState {
+  descriptor: ThemeDescriptor;
+  /** Counter every write must present; a stale one gets a 409. */
+  version: number;
+  draft: { id: string; number: number; config: ThemeConfig; updatedAt: string };
+  published: (ThemeRevisionSummary & { config: ThemeConfig }) | null;
+  history: ThemeRevisionSummary[];
+}
+
+export interface ThemeIssue {
+  path: string;
+  message: string;
+}
+
 export interface CheckoutInput {
   checkoutKey: string;
   items: { productId: string; variantId?: string; quantity: number }[];
@@ -173,12 +239,18 @@ export const storeMediaUrl = (slug: string, id: string) =>
 
 export const storeAtelierUrl = (slug: string) => `${apiUrl}/store/${encodeURIComponent(slug)}/atelier`;
 export const studioAtelierDraftUrl = `${apiUrl}/studio/appearance/storefront/atelier`;
+export const studioThemePreviewUrl = (template: string, productId?: string) =>
+  `${apiUrl}/studio/theme/preview?template=${encodeURIComponent(template)}${productId ? `&productId=${encodeURIComponent(productId)}` : ""}`;
 
 export class ApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly issues: ThemeIssue[] = []) {
     super("Error al consultar la API");
     this.name = "ApiError";
   }
+}
+
+export function errorIssues(error: unknown): ThemeIssue[] {
+  return error instanceof ApiError ? error.issues : [];
 }
 
 export function errorStatus(error: unknown) {
@@ -197,10 +269,21 @@ export function errorMessage(
 }
 
 interface RequestOptions {
-  method?: "POST" | "PATCH" | "DELETE";
+  method?: "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
   token?: string;
   signal?: AbortSignal;
+}
+
+async function readIssues(response: Response): Promise<ThemeIssue[]> {
+  try {
+    const body = (await response.json()) as { issues?: unknown };
+    return Array.isArray(body.issues)
+      ? body.issues.filter((issue): issue is ThemeIssue => typeof issue?.path === "string" && typeof issue?.message === "string")
+      : [];
+  } catch {
+    return [];
+  }
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -217,7 +300,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     signal: options.signal,
   });
 
-  if (!response.ok) throw new ApiError(response.status);
+  if (!response.ok) throw new ApiError(response.status, await readIssues(response));
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
 }
 
@@ -234,6 +317,13 @@ export const api = {
     request<TenantMember>(`/studio/team/${encodeURIComponent(userId)}`, { method: "PATCH", body: { role } }),
   removeMember: (userId: string) =>
     request<void>(`/studio/team/${encodeURIComponent(userId)}`, { method: "DELETE" }),
+  theme: (signal?: AbortSignal) => request<ThemeEditorState>("/studio/theme", { signal }),
+  saveThemeDraft: (version: number, config: ThemeConfig, signal?: AbortSignal) =>
+    request<Omit<ThemeEditorState, "descriptor">>("/studio/theme/draft", { method: "PUT", body: { version, config }, signal }),
+  publishTheme: (version: number) =>
+    request<Omit<ThemeEditorState, "descriptor">>("/studio/theme/publish", { method: "POST", body: { version } }),
+  restoreThemeRevision: (id: string, version: number) =>
+    request<Omit<ThemeEditorState, "descriptor">>(`/studio/theme/revisions/${encodeURIComponent(id)}/restore`, { method: "POST", body: { version } }),
   appearance: (signal?: AbortSignal) => request<AppearanceState>("/studio/appearance", { signal }),
   saveAppearance: (scope: ThemeScope, draft: AppearanceTheme, revision: number) =>
     request<ThemeState>(`/studio/appearance/${scope}`, { method: "PATCH", body: { draft, revision } }),

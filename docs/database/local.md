@@ -37,6 +37,12 @@ El contenedor publica PostgreSQL en `127.0.0.1:5432`. Los roles se inicializan a
 | `SESSION_SECRET` | Firma de las sesiones de propietario. |
 | `DEMO_ADMIN_TOKEN` | Clave del panel de plataforma para la demostración local. |
 
+## Tablas del tema por tienda
+
+`theme_revisions` (configuración JSON por revisión, `number` único por tienda, estado `draft`/`published`, `media_ids`) y `store_themes` (punteros a la revisión de borrador y a la publicada, `draft_version` para concurrencia optimista y `revision_counter`). Ambas tienen `tenant_id`, FKs compuestas, RLS `tenant_context` y `GRANT` mínimos (sin `DELETE`). Un trigger impide modificar una revisión publicada. Ver el [ADR 0007](../adr/0007-configuracion-de-tema-por-tienda.md).
+
+Para trabajar sin pisar la base de otra rama puedes crear una base propia en el mismo servidor (por ejemplo `vendelier_themes` y `vendelier_themes_shadow`, propietario `vendelier_migrator`, `GRANT CONNECT` a `vendelier_app`) y apuntar las tres URLs de `.env` a ella antes de `db:migrate` y `db:seed`.
+
 Los datos de demostración (`prisma/seed.ts`, con datos en `seed-data.ts` e imágenes sintéticas en `seed-media.ts`) crean y publican **Urban Kicks**, **Casa Studio** y **Bloom**. Cada tienda incluye cuentas `owner@`, `admin@`, `catalogo@`, `pedidos@` y `analista@` (dominios `urbankicks.mx`, `casastudio.mx` y `bloom.mx`; contraseña `VendelierDemo2026!`, almacenada con scrypt), temas de Studio y Storefront en formato `AppearanceTheme` con logotipo y banner, tres productos con SKU, precio e imagen (dos con opciones/variantes y uno sin variantes; Urban Kicks incluye una variante agotada), cuatro pedidos (pendientes y cumplidos, con sus líneas) y una entrada de auditoría `tenant.published`. Las imágenes se escriben en `MEDIA_ROOT` (por defecto `.vendelier-local/media`) con `MEDIA_STORAGE=local` y requieren `sharp` (`pnpm install`); sin él, el seed continúa sin imágenes. El seed es idempotente: busca cada entidad por slug, correo, SKU o número de pedido, no sobrescribe temas que el propietario ya publicó de nuevo ni reactiva tiendas suspendidas. Usa `docker compose down` para detener PostgreSQL y conservar el volumen.
 
 ## Aislamiento de base de datos

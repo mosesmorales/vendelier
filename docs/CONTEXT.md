@@ -66,7 +66,7 @@ packages/
   ui/                 Componentes compartidos (shell de dashboard, controles, marca, apariencia)
   theme/              tokens.css (variables --vd-*)
   theme-engine/       Render Liquid de Atelier
-themes/atelier/       Plantilla: layout, secciones JSON (hero, featured-products), snippets, assets
+themes/atelier/       Plantilla: layout, plantillas JSON (index, product), secciones con esquema, snippets, config, locales, assets
 infrastructure/       docker/postgres/init-roles.sql, scripts/start-demo-db.ps1
 tests/                integration.test.mjs (arranca API + Next y comprueba el proxy)
 docs/                 Esta documentación (ver docs/README.md)
@@ -121,7 +121,7 @@ Leyenda: ✅ hecho · 🟡 parcial · ⬜ pendiente · 🚫 fuera del MVP (fase 
 | Detalle de producto con URL propia | ⬜ | Hay panel de compra, no ruta por producto. |
 | Wishlist, cuenta de cliente, historial | ⬜ | Checkout solo como invitado. |
 | Checkout con pago sandbox | 🟡 | Simulador transaccional e idempotente (`checkoutKey`). **No** hay intención de pago ni webhook verificado (criterio de H4 pendiente). |
-| Tema Atelier (Liquid) | 🟡 | Secciones JSON (`hero`, `featured-products`) con esquema; solo plantilla `index`. Ver [ADR 0006](adr/0006-motor-de-temas-liquid.md). |
+| Tema Atelier (Liquid) | 🟡 | Plantillas `index` y `product`, 7 secciones con esquema, filtros `money`/`image_url`/`safe_url`/`product_url`/`t`, configuración por tienda con revisiones draft/published, rollback y editor en Studio (`#tema`). Faltan colección, búsqueda, carrito, bloques y que sea el catálogo principal. Ver [ADR 0006](adr/0006-motor-de-temas-liquid.md) y [ADR 0007](adr/0007-configuracion-de-tema-por-tienda.md). |
 
 ### Plataforma
 
@@ -139,9 +139,9 @@ Leyenda: ✅ hecho · 🟡 parcial · ⬜ pendiente · 🚫 fuera del MVP (fase 
 | 1 | Dos tenants operan de forma independiente (usuarios, catálogos, pedidos, marca) | ✅ 3 tiendas seed con cuentas, productos con variantes y pedidos; el registro crea tiendas nuevas. |
 | 2 | Pruebas negativas de aislamiento | ✅ `db:test` y flujo HTTP (cobertura básica). |
 | 3 | Publicar en subdominio sin tocar código | ❌ Solo `/tiendas/<slug>`. |
-| 4 | Un mismo tema Liquid para dos tiendas con configuración distinta | 🟡 Colores y marca distintos; las secciones no se configuran por tienda. |
-| 5 | Comerciante cambia logo, colores, fuentes, contenido y orden de secciones | 🟡 Logo, banner y colores; no fuentes ni secciones. |
-| 6 | Preview y producción usan el mismo renderer; borradores no públicos | ✅ Mismo `renderAtelier`; el borrador exige sesión. |
+| 4 | Un mismo tema Liquid para dos tiendas con configuración distinta | ✅ Las 3 tiendas demo publican el mismo Atelier con secciones, orden y ajustes distintos (revisiones por tienda). |
+| 5 | Comerciante cambia logo, colores, fuentes, contenido y orden de secciones | 🟡 Logo, banner y colores en «Apariencia»; tipografía (pilas del sistema), esquinas, contenido y orden de secciones en «Tema y secciones». Sin fuentes propias. |
+| 6 | Preview y producción usan el mismo renderer; borradores no públicos | ✅ Mismo `renderTenantPage`/`renderAtelierPage`; el borrador exige sesión. |
 | 7 | Una revisión inválida no reemplaza la publicada | ✅ Revisión optimista y validación de contraste al publicar. |
 | 8 | Catálogo, variantes, stock, carrito y checkout sandbox completos | ✅ Con carrito en `localStorage` y pago simulado. |
 | 9 | Reintentos de webhooks no duplican pagos/pedidos/stock | ❌ No hay webhooks (la idempotencia actual es por `checkoutKey`). |

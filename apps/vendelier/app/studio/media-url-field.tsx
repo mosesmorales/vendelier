@@ -97,7 +97,7 @@ export function MediaUrlField({ label, target, imageId, disabled, onChange, onPe
       {target === "imagen" && imageId && (
         <MediaImage
           src={studioMediaUrl(imageId)}
-          alt="Vista previa de la imagen del producto"
+          alt="Vista previa de la imagen"
           className="aspect-video max-w-sm rounded-lg bg-background"
           fit="contain"
           sizes="(max-width: 640px) 90vw, 384px"
