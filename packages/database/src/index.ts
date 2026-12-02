@@ -2,7 +2,9 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { Prisma, PrismaClient } from "./generated/client.js";
 
 export function createDatabase(connectionString: string) {
-  return new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  // The adapter sends UTC timestamps without an offset; forcing the session to UTC keeps them correct
+  // when the PostgreSQL server runs in another time zone (e.g. a local install in UTC-6).
+  return new PrismaClient({ adapter: new PrismaPg({ connectionString, options: "-c timezone=UTC" }) });
 }
 
 /** Runs queries for a tenant whose identity has already been verified by the server. */
