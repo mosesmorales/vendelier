@@ -1,11 +1,13 @@
 param(
-    [string]$PostgresBin = 'C:\Program Files\PostgreSQL\17\bin'
+    [string]$PostgresBin = 'C:\Program Files\PostgreSQL\17\bin',
+    # Use a folder outside OneDrive/Dropbox when the repository lives in a synced folder.
+    [string]$DataPath = $env:VENDELIER_PG_DATA
 )
 
 $ErrorActionPreference = 'Stop'
 $repoPath = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $localPath = Join-Path $repoPath '.vendelier-local'
-$dataPath = Join-Path $localPath 'postgres'
+$dataPath = if ($DataPath) { $DataPath } else { Join-Path $localPath 'postgres' }
 $envPath = Join-Path $repoPath '.env'
 $rolesPath = Join-Path $repoPath 'infrastructure/docker/postgres/init-roles.sql'
 $databaseAddress = '127.0.0.1:55432'
@@ -72,7 +74,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $dataPath 'PG_VERSION'))) {
 
 & $pgCtl status -D $dataPath | Out-Null
 if ($LASTEXITCODE -ne 0) {
-    Invoke-PostgresCommand $pgCtl @('start', '-D', $dataPath, '-l', (Join-Path $localPath 'postgres.log'), '-o', '-h 127.0.0.1 -p 55432', '-w')
+    Invoke-PostgresCommand $pgCtl @('start', '-D', $dataPath, '-l', (Join-Path (Split-Path $dataPath -Parent) 'postgres.log'), '-o', '-h 127.0.0.1 -p 55432', '-w')
 }
 
 $savedPassword = $env:PGPASSWORD
