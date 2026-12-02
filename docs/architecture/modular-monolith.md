@@ -1,6 +1,8 @@
 # Arquitectura de dos aplicaciones (Frontend y Backend)
 
-Vendelier separa la capa web y la API en **dos aplicaciones independientes** dentro del monorepo (`pnpm` + Turborepo):
+Vendelier separa la capa web y la API en **dos aplicaciones independientes** dentro del monorepo (`pnpm` + Turborepo). El backend sigue siendo un monolito modular (un proceso, una base de datos), como pide el plan. La decisión y sus alternativas están en el [ADR 0001](../adr/0001-dos-aplicaciones-next-nest.md); el estado general, en [CONTEXT.md](../CONTEXT.md).
+
+Las dos aplicaciones son:
 
 - **Frontend (`apps/vendelier`, `@vendelier/app`)**: Aplicación Next.js 16 (App Router) que sirve Web, Control, Studio y Store, e incluye un proxy dinámico en `app/api/[...path]/route.ts` hacia el backend.
 - **Backend (`apps/api`, `@vendelier/api`)**: Aplicación NestJS standalone bajo el prefijo global `/api` que concentra reglas comerciales, autenticación, PostgreSQL/RLS, almacenamiento multimedia y renderizado LiquidJS.
@@ -28,6 +30,7 @@ flowchart LR
 | `VENDELIER_HOST` | Frontend | Dirección de escucha de Next.js en producción. Por defecto `127.0.0.1`. |
 | `VENDELIER_PORT` | Frontend | Puerto de Next.js en producción. Por defecto `3000`. |
 | `API_INTERNAL_URL` | Frontend | URL base del backend usada en runtime por `/api/[...path]`. Por defecto `http://127.0.0.1:4000`. |
+| `API_PREFIX` | Backend | Prefijo global de la API. Por defecto `api`; el proxy de Next.js asume `/api`. |
 | `API_HOST` | Backend | Dirección de escucha de NestJS. Por defecto `127.0.0.1`. |
 | `API_PORT` | Backend | Puerto de NestJS. Por defecto `4000`. |
 | `API_CORS_ORIGINS` | Backend | Lista separada por comas de orígenes permitidos por CORS. |
@@ -36,6 +39,13 @@ flowchart LR
 | `DATABASE_URL`, `SESSION_SECRET`, `DEMO_ADMIN_TOKEN`, `MEDIA_*` | Backend | Conexión del rol de aplicación, secretos y almacenamiento multimedia. Consulta `.env.example`. |
 
 En desarrollo, `pnpm dev` inicia Next.js y NestJS en paralelo con recarga automática. La salud está en `/api/health` y Swagger en `/api/docs`.
+
+## Origen, CORS y cookies
+
+- El navegador solo se comunica con el origen de Next.js. La cookie `vendelier_session` es HTTP-only, `SameSite=Lax` y se marca `Secure` cuando `SESSION_COOKIE_SECURE=true`.
+- En métodos que escriben (`POST`, `PATCH`, `PUT`, `DELETE`), el backend rechaza con 403 un encabezado `Origin` que no coincida con `VENDELIER_ORIGIN`, con el origen derivado del `Host` de la petición ni con la lista `API_CORS_ORIGINS`. Sin configuración, la lista predeterminada es `http://localhost:3000` a `http://localhost:3003`.
+- El Route Handler elimina `Host` y reenvía `Origin`. Por eso el origen que ve el backend es el del navegador (por ejemplo `http://127.0.0.1:3000`) mientras el `Host` es el del backend (`127.0.0.1:4000`): **en desarrollo con `127.0.0.1` y en cualquier despliegue hay que definir `VENDELIER_ORIGIN` con el origen público del frontend**. Comprobado con `createApp()`: un `POST` con `Origin: http://127.0.0.1:3000` y sin `VENDELIER_ORIGIN` responde 403, mientras que `http://localhost:3000` pasa la verificación.
+- El backend ignora `X-Forwarded-*` al calcular el origen para evitar suplantaciones. Detrás de un proxy TLS, usa `VENDELIER_ORIGIN=https://...` y `SESSION_COOKIE_SECURE=true`.
 
 ## Prueba inicial del motor de temas
 
@@ -46,7 +56,7 @@ En desarrollo, `pnpm dev` inicia Next.js y NestJS en paralelo con recarga autom�
 | `/api/store/<slug>/atelier` | Catálogo público de la tienda publicada. Usa el tema publicado o los valores predeterminados. |
 | `/api/studio/appearance/storefront/atelier` | Borrador guardado y catálogo de la sesión de Studio. Se sirve con `private, no-store`, `noindex` y CSP `sandbox`. |
 
-La prueba aplica aislamiento del documento mediante CSP en el origen compartido. El plan conserva como pendientes la vista previa temporal en otro origen, las secciones y bloques editables por esquema, el historial de revisiones y la publicación de Atelier como catálogo principal. La compra sigue en `/tiendas/<slug>` y usa los contratos de catálogo, variantes, checkout e inventario de la API.
+La prueba aplica aislamiento del documento mediante CSP en el origen compartido. Las secciones de `templates/index.json` ya tienen esquema (`hero`, `featured-products`), pero la API todavía no persiste su configuración por empresa. El plan conserva como pendientes la vista previa temporal en otro origen, el editor de secciones, el historial de revisiones y la publicación de Atelier como catálogo principal. Ver [ADR 0006](../adr/0006-motor-de-temas-liquid.md). La compra sigue en `/tiendas/<slug>` y usa los contratos de catálogo, variantes, checkout e inventario de la API.
 
 ## Verificación
 

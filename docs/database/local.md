@@ -41,6 +41,8 @@ Los datos de demostración (`prisma/seed.ts`) crean y publican **Urban Kicks**, 
 
 ## Aislamiento de base de datos
 
+La decisión y las reglas para tablas nuevas están en el [ADR 0002](../adr/0002-aislamiento-multiempresa-rls.md); las variantes, en el [ADR 0003](../adr/0003-variantes-de-producto.md) y la auditoría de plataforma, en el [ADR 0004](../adr/0004-auditoria-de-plataforma.md).
+
 `vendelier_migrator` aplica las migraciones y carga las seeds. `vendelier_app` opera sobre catálogo (`products`, `product_options`, `product_option_values`, `product_variants`), pedidos, temas y medios bajo políticas de seguridad a nivel de fila (RLS). Solo puede actualizar las columnas que requiere la demostración. Las operaciones de identidad, membresías/RBAC (`vendelier_find_member_tenant`, `vendelier_list_tenant_members`, `vendelier_invite_tenant_member`, `vendelier_update_member_role`, `vendelier_remove_tenant_member`) y control de plataforma (`vendelier_platform_set_tenant_status`, `vendelier_platform_audit_logs`, `platform_audit_logs`) usan funciones `SECURITY DEFINER` de alcance reducido. El rol de ejecución carece de acceso directo a `users`.
 
 `withTenant` fija el identificador de empresa en el contexto local de la transacción. Los servicios de Studio resuelven la empresa desde la sesión. En Storefront, la API resuelve un slug público y verifica que la tienda esté publicada y activa (`status = 'active'`). Las claves compuestas impiden cruzar productos, variantes, pedidos e imágenes de distintas empresas.

@@ -1,6 +1,6 @@
 # Fundaciones y estado de Vendelier
 
-El [plan de implementación original](../../resources/Vendelier_Plan_Maestro_Implementacion.pdf) define las superficies y los hitos. La [decisión de arquitectura](modular-monolith.md) documenta la separación en dos aplicaciones independientes (frontend Next.js y backend NestJS) alineada con el plan maestro adaptativo.
+El [plan de implementación original](../../resources/Vendelier_Plan_Maestro_Implementacion.pdf) define las superficies y los hitos. La [arquitectura de dos aplicaciones](modular-monolith.md) documenta la separación en frontend Next.js y backend NestJS. El [contexto del proyecto](../CONTEXT.md) resume el estado frente al plan y las [decisiones (ADR)](../adr/README.md) explican el porqué.
 
 ## Responsabilidades
 
@@ -8,9 +8,9 @@ El [plan de implementación original](../../resources/Vendelier_Plan_Maestro_Imp
 | --- | --- | --- |
 | Frontend | `apps/vendelier/app`, `packages/ui`, `packages/theme`, `packages/api-client` | Aplicación Next.js 16 con Web, Control, Studio y Store, proxy dinámico `/api/[...path]`, cliente HTTP tipado, variantes y carrito persistente en `localStorage`. |
 | Backend | `apps/api/src` | Aplicación NestJS standalone bajo `/api`. API modular de cuentas, Studio (productos con variantes, eliminación, pedidos), catálogo público, checkout idempotente por variante y control de plataforma con auditoría. |
-| Base de datos | `packages/database`, `infrastructure/docker/postgres` | PostgreSQL 17, Prisma 7, 4 migraciones (identidad, comercio, branding/medios, variantes/auditoría), seeds completos con 3 tiendas y políticas RLS. |
+| Base de datos | `packages/database`, `infrastructure/docker/postgres` | PostgreSQL 17, Prisma 7, 5 migraciones (fundación e identidad, comercio simulado, branding/medios, variantes y control de plataforma, RBAC y membresías), seeds completos con 3 tiendas y políticas RLS. |
 | Motor de temas | `packages/theme-engine`, `themes/atelier` | Render HTML de prueba con LiquidJS para el catálogo y el borrador de Atelier. |
-| Documentación e integración | `README.md`, `docs/`, `tests/integration.test.mjs`, `.github/workflows` | Inicio local, estado, decisiones compartidas, prueba de integración 2-app y verificación en CI. |
+| Documentación e integración | `README.md`, `CLAUDE.md`, `docs/` (incluye `docs/CONTEXT.md` y `docs/adr/`), `tests/integration.test.mjs`, `.github/workflows` | Inicio local, estado, decisiones compartidas, prueba de integración 2-app y verificación en CI. |
 
 En cada cambio de contrato, migración o flujo, actualiza la guía correspondiente con el comando de verificación. Los cambios de cada frente se revisan en PRs pequeños. Los cambios compartidos pueden incluir el lockfile y los contratos que consumen otros paquetes.
 
