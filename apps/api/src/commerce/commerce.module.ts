@@ -9,6 +9,7 @@ import { StoreController } from "./store.controller.js";
 import { StudioMediaController } from "./studio-media.controller.js";
 import { StudioController } from "./studio.controller.js";
 import { TeamController } from "./team.controller.js";
+import { ThemeEditorController } from "./theme-editor.controller.js";
 
 @Module({
   controllers: [
@@ -16,6 +17,7 @@ import { TeamController } from "./team.controller.js";
     StudioController,
     TeamController,
     AppearanceController,
+    ThemeEditorController,
     StudioMediaController,
     StoreController,
     PlatformController,

@@ -1,22 +1,19 @@
 <!doctype html>
-<html lang="es-MX">
+<html lang="{{ request.locale }}">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
-    <title>{{ shop.name }} · Atelier</title>
+    <title>{{ page_title }}</title>
     <style>{{ stylesheet | raw }}</style>
   </head>
-  <body>
-    <main>
-      <header>
-        {% if shop.logo_url %}<img class="logo" src="{{ shop.logo_url | image_url }}" alt="" width="56" height="56">{% endif %}
-        <div>
-          {% if preview %}<p class="caption">Borrador de Atelier</p>{% endif %}
-          <h1>{{ shop.name }}</h1>
-        </div>
-      </header>
+  <body class="body-font-{{ settings.bodyFont }} heading-font-{{ settings.headingFont }} corners-{{ settings.cornerStyle }}">
+    <a class="skip-link" href="#content">{{ 'general.skip_to_content' | t }}</a>
+    {{ content_for_header | raw }}
+    <main id="content">
+      {% if request.design_mode %}<p class="caption">{{ 'general.draft_badge' | t }}</p>{% endif %}
       {{ content_for_layout | raw }}
     </main>
+    {{ content_for_footer | raw }}
   </body>
 </html>

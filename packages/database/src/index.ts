@@ -45,5 +45,5 @@ export {
   type PlatformTenant,
   type TenantMember,
 } from "./platform-access.js";
-export { MembershipRole, OrderStatus, TenantStatus, ThemeScope } from "./generated/enums.js";
+export { MembershipRole, OrderStatus, TenantStatus, ThemeRevisionState, ThemeScope } from "./generated/enums.js";
 export type { Prisma, PrismaClient };

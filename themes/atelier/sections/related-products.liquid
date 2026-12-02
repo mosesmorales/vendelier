@@ -1,0 +1,11 @@
+{% assign related = collection.products | where: "is_current", false %}
+{% if related.size > 0 %}
+<section aria-labelledby="{{ section.id }}-title">
+  <div class="section-heading"><h2 id="{{ section.id }}-title">{{ section.settings.title }}</h2></div>
+  <ul class="products products--4">
+    {% for item in related limit: section.settings.limit %}
+      <li>{% render product-card.liquid, product: item, show_description: false %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}

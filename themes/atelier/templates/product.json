@@ -1,0 +1,21 @@
+{
+  "layout": "theme",
+  "sections": {
+    "main": {
+      "type": "product-main",
+      "settings": {
+        "buttonText": "Comprar en la tienda",
+        "showVariants": true,
+        "showSku": false
+      }
+    },
+    "related_01": {
+      "type": "related-products",
+      "settings": {
+        "title": "También te puede gustar",
+        "limit": 4
+      }
+    }
+  },
+  "order": ["main", "related_01"]
+}

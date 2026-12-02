@@ -19,12 +19,13 @@ import { ThemeScope, withTenant } from "@vendelier/database";
 import { Type } from "class-transformer";
 import { IsDefined, IsInt, IsNotEmpty, IsObject, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested } from "class-validator";
 import { HEX_COLOR, appearanceState, assertReadable, normalizeAppearance } from "./appearance.js";
-import { atelierInput, respondWithAtelier } from "./atelier-response.js";
+import { renderTenantPage, respondWithAtelier } from "./atelier-response.js";
 import { AuthService } from "./auth.service.js";
 import { hasDatabaseError } from "./database-errors.js";
 import { DatabaseService } from "./database.service.js";
 import { MAX_DATABASE_INT, NormalizeUuid } from "./dto.js";
 import { requireTenantMedia } from "./media-access.js";
+import { draftThemeConfig } from "./theme-revisions.js";
 
 const scopeNames = { studio: "studio", storefront: "storefront" } as const;
 type ScopeName = keyof typeof scopeNames;
@@ -126,15 +127,16 @@ export class AppearanceController {
     @Res({ passthrough: true }) response: ServerResponse,
   ) {
     const { tenantId, session } = await this.auth.requireSession(cookie);
-    const input = await withTenant(this.database.connection, tenantId, async (tx) => {
+    const page = await withTenant(this.database.connection, tenantId, async (tx) => {
       const settings = await tx.tenantThemeSettings.findUnique({
         where: { tenantId_scope: { tenantId, scope: ThemeScope.STOREFRONT } },
         select: { draftJson: true },
       });
       const theme = normalizeAppearance(settings?.draftJson, session.tenant.name);
-      return atelierInput(tx, { id: tenantId, slug: session.tenant.slug }, theme, true);
+      const config = await draftThemeConfig(tx, tenantId);
+      return renderTenantPage(tx, { id: tenantId, slug: session.tenant.slug }, { template: "index", theme, config, preview: true });
     });
-    return respondWithAtelier(response, input);
+    return respondWithAtelier(response, page);
   }
 
   @Patch(":scope")

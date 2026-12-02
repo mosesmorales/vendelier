@@ -9,7 +9,8 @@ Cada ADR registra una decisión que afecta a más de un paquete o que sería cos
 | [0003](0003-variantes-de-producto.md) | Variantes con opciones por producto y stock por variante | Aceptada |
 | [0004](0004-auditoria-de-plataforma.md) | Bitácora de auditoría de plataforma escrita por funciones `SECURITY DEFINER` | Aceptada |
 | [0005](0005-rbac-membresias-por-tienda.md) | Roles por tienda y gestión de equipo | Aceptada |
-| [0006](0006-motor-de-temas-liquid.md) | Motor de temas Liquid con secciones JSON para Atelier | Aceptada (prueba inicial) |
+| [0006](0006-motor-de-temas-liquid.md) | Motor de temas Liquid con secciones JSON para Atelier | Aceptada (ampliada por 0007) |
+| [0007](0007-configuracion-de-tema-por-tienda.md) | Configuración de tema por tienda con revisiones y editor visual | Aceptada |
 
 ## Plantilla
 

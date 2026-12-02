@@ -1,0 +1,37 @@
+{
+  "name": "Ajustes del tema",
+  "settings": [
+    {
+      "id": "bodyFont",
+      "type": "select",
+      "label": "Fuente del texto",
+      "options": [
+        { "value": "system", "label": "Sistema" },
+        { "value": "humanist", "label": "Humanista" },
+        { "value": "serif", "label": "Con serifas" }
+      ],
+      "default": "system"
+    },
+    {
+      "id": "headingFont",
+      "type": "select",
+      "label": "Fuente de los títulos",
+      "options": [
+        { "value": "system", "label": "Sistema" },
+        { "value": "humanist", "label": "Humanista" },
+        { "value": "serif", "label": "Con serifas" }
+      ],
+      "default": "system"
+    },
+    {
+      "id": "cornerStyle",
+      "type": "select",
+      "label": "Esquinas",
+      "options": [
+        { "value": "rounded", "label": "Redondeadas" },
+        { "value": "square", "label": "Rectas" }
+      ],
+      "default": "rounded"
+    }
+  ]
+}

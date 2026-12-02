@@ -1,0 +1,10 @@
+{
+  "name": "Encabezado",
+  "enabledOn": ["header"],
+  "limit": 1,
+  "settings": [
+    { "id": "showLogo", "type": "checkbox", "label": "Mostrar logotipo", "default": true },
+    { "id": "tagline", "type": "text", "label": "Frase bajo el nombre", "default": "", "maxLength": 120 },
+    { "id": "showCatalogLink", "type": "checkbox", "label": "Enlace a la tienda", "default": true }
+  ]
+}

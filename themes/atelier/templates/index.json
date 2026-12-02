@@ -5,15 +5,19 @@
       "type": "hero",
       "settings": {
         "title": "Descubre nuestra colección",
+        "subtitle": "Productos seleccionados con cuidado, listos para enviarse.",
         "buttonText": "Ver catálogo",
-        "buttonUrl": ""
+        "buttonUrl": "",
+        "alignment": "left"
       }
     },
     "featured_01": {
       "type": "featured-products",
       "settings": {
         "title": "Catálogo",
-        "limit": 24
+        "limit": 24,
+        "columns": "3",
+        "showDescription": true
       }
     }
   },

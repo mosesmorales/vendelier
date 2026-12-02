@@ -1,0 +1,10 @@
+{
+  "header": {
+    "sections": { "header": { "type": "header", "settings": {} } },
+    "order": ["header"]
+  },
+  "footer": {
+    "sections": { "footer": { "type": "footer", "settings": {} } },
+    "order": ["footer"]
+  }
+}

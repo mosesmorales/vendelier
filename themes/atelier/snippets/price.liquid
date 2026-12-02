@@ -1,0 +1,2 @@
+{%- assign formatted_price = product.price_cents | money -%}
+{%- if product.price_varies -%}{{ 'product.from_price' | t: price: formatted_price }}{%- else -%}{{ formatted_price }}{%- endif -%}

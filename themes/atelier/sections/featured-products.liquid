@@ -1,15 +1,15 @@
-<section aria-labelledby="catalog-title">
+<section aria-labelledby="{{ section.id }}-title">
   <div class="section-heading">
-    <h2 id="catalog-title">{{ section.settings.title }}</h2>
-    {% unless preview %}<a href="{{ shop.catalog_url | safe_url }}">Ir a la tienda</a>{% endunless %}
+    <h2 id="{{ section.id }}-title">{{ section.settings.title }}</h2>
+    {% unless request.design_mode %}<a href="{{ routes.catalog_url | safe_url }}">{{ 'general.go_to_store' | t }}</a>{% endunless %}
   </div>
-  {% if products.size > 0 %}
-    <ul class="products">
-      {% for product in products limit: section.settings.limit %}
-        <li>{% render product-card.liquid, product: product %}</li>
+  {% if collection.products.size > 0 %}
+    <ul class="products products--{{ section.settings.columns }}">
+      {% for product in collection.products limit: section.settings.limit %}
+        <li>{% render product-card.liquid, product: product, show_description: section.settings.showDescription %}</li>
       {% endfor %}
     </ul>
   {% else %}
-    <p>Este catálogo todavía no tiene productos.</p>
+    <p>{{ 'general.no_products' | t }}</p>
   {% endif %}
 </section>
