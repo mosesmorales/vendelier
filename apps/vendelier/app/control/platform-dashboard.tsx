@@ -29,6 +29,12 @@ import { VendelierWordmark } from "@vendelier/ui/brand";
 import { ArrowLeft, ArrowUpRight, Building2, CircleDollarSign, History, LockKeyhole, Receipt, RefreshCw } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 
+const auditLabels: Record<string, string> = {
+  "tenant.suspended": "Tienda suspendida",
+  "tenant.activated": "Tienda reactivada",
+  "tenant.published": "Tienda publicada",
+};
+
 export function PlatformDashboard() {
   const [overview, setOverview] = useState<PlatformOverview>();
   const [error, setError] = useState("");
@@ -242,7 +248,7 @@ export function PlatformDashboard() {
                     <div>
                       <span className="font-semibold">{entry.targetSlug}</span>
                       <span className="mx-2 text-muted">·</span>
-                      <span>{entry.action === "tenant.suspended" ? "Tienda suspendida" : "Tienda reactivada"}</span>
+                      <span>{auditLabels[entry.action] ?? entry.action}</span>
                     </div>
                     <span className="text-xs text-muted">{entry.actor} · {formatDate(entry.createdAt)}</span>
                   </li>
