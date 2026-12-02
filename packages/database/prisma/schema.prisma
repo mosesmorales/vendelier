@@ -33,6 +33,13 @@ enum ThemeScope {
   @@map("theme_scope")
 }
 
+enum ThemeRevisionState {
+  DRAFT     @map("draft")
+  PUBLISHED @map("published")
+
+  @@map("theme_revision_state")
+}
+
 enum OrderStatus {
   PENDING   @map("pending")
   FULFILLED @map("fulfilled")
@@ -49,6 +56,8 @@ model Tenant {
   publishedAt    DateTime?             @map("published_at") @db.Timestamptz(3)
   memberships    Membership[]
   themes         TenantThemeSettings[]
+  storeTheme     StoreTheme?
+  themeRevisions ThemeRevision[]
   products       Product[]
   productOptions ProductOption[]
   optionValues   ProductOptionValue[]
@@ -71,13 +80,15 @@ model User {
 }
 
 model Membership {
-  tenantId      String                @map("tenant_id") @db.Uuid
-  userId        String                @map("user_id") @db.Uuid
-  role          MembershipRole
-  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
-  tenant        Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  user          User                  @relation(fields: [userId], references: [id], onDelete: Restrict)
-  themesUpdated TenantThemeSettings[]
+  tenantId       String                @map("tenant_id") @db.Uuid
+  userId         String                @map("user_id") @db.Uuid
+  role           MembershipRole
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  tenant         Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user           User                  @relation(fields: [userId], references: [id], onDelete: Restrict)
+  themesUpdated  TenantThemeSettings[]
+  themeDrafts    ThemeRevision[]       @relation("ThemeRevisionAuthor")
+  themePublishes ThemeRevision[]       @relation("ThemeRevisionPublisher")
 
   @@id([tenantId, userId])
   @@index([userId])
@@ -100,6 +111,60 @@ model TenantThemeSettings {
   @@id([tenantId, scope])
   @@index([tenantId, updatedById])
   @@map("tenant_theme_settings")
+}
+
+/// One editable theme per tenant. Pointers select the live and the working revision.
+model StoreTheme {
+  tenantId            String         @id @map("tenant_id") @db.Uuid
+  themeId             String         @map("theme_id")
+  themeVersion        String         @map("theme_version")
+  draftRevisionId     String         @map("draft_revision_id") @db.Uuid
+  publishedRevisionId String?        @map("published_revision_id") @db.Uuid
+  /// Optimistic concurrency counter of the draft: every write must present the value it read.
+  draftVersion        Int            @default(0) @map("draft_version")
+  revisionCounter     Int            @default(0) @map("revision_counter")
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  tenant              Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  draftRevision       ThemeRevision  @relation("StoreThemeDraft", fields: [tenantId, draftRevisionId], references: [tenantId, id], onDelete: Restrict)
+  publishedRevision   ThemeRevision? @relation("StoreThemePublished", fields: [tenantId, publishedRevisionId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, draftRevisionId])
+  @@index([tenantId, publishedRevisionId])
+  @@map("store_themes")
+}
+
+/// Configuration snapshot of a theme. A published revision is immutable (enforced by a trigger).
+model ThemeRevision {
+  id             String             @id @default(uuid()) @db.Uuid
+  tenantId       String             @map("tenant_id") @db.Uuid
+  themeId        String             @map("theme_id")
+  themeVersion   String             @map("theme_version")
+  number         Int
+  state          ThemeRevisionState @default(DRAFT)
+  config         Json
+  mediaIds       String[]           @default([]) @map("media_ids") @db.Uuid
+  createdById    String?            @map("created_by") @db.Uuid
+  restoredFromId String?            @map("restored_from_id") @db.Uuid
+  publishedById  String?            @map("published_by") @db.Uuid
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  publishedAt    DateTime?          @map("published_at") @db.Timestamptz(3)
+  tenant         Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  createdBy      Membership?        @relation("ThemeRevisionAuthor", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict)
+  publishedBy    Membership?        @relation("ThemeRevisionPublisher", fields: [tenantId, publishedById], references: [tenantId, userId], onDelete: Restrict)
+  restoredFrom   ThemeRevision?     @relation("ThemeRevisionRestore", fields: [tenantId, restoredFromId], references: [tenantId, id], onDelete: Restrict)
+  restores       ThemeRevision[]    @relation("ThemeRevisionRestore")
+  asDraft        StoreTheme[]       @relation("StoreThemeDraft")
+  asPublished    StoreTheme[]       @relation("StoreThemePublished")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@index([tenantId, state, number])
+  @@index([tenantId, createdById])
+  @@index([tenantId, publishedById])
+  @@index([tenantId, restoredFromId])
+  @@map("theme_revisions")
 }
 
 model Product {

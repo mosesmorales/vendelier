@@ -17,13 +17,15 @@ import {
 } from "@nestjs/common";
 import { ApiProduces, ApiTags } from "@nestjs/swagger";
 import { ThemeScope, findPublishedTenant, withTenant } from "@vendelier/database";
+import { defaultThemeConfig } from "@vendelier/theme-engine";
 import { MediaStorageService } from "../media/media-storage.service.js";
 import { normalizeAppearance, publishedAppearance } from "./appearance.js";
-import { atelierInput, respondWithAtelier } from "./atelier-response.js";
+import { renderTenantPage, respondWithAtelier } from "./atelier-response.js";
 import { hasDatabaseError } from "./database-errors.js";
 import { DatabaseService } from "./database.service.js";
 import { CheckoutDto, MAX_DATABASE_INT, isTenantSlug } from "./dto.js";
 import { webpFile } from "./media-access.js";
+import { publishedThemeConfig } from "./theme-revisions.js";
 import { orderView, productInclude, productView, tenantView } from "./views.js";
 
 @ApiTags("Storefront")
@@ -48,13 +50,18 @@ export class StoreController {
 
   @Get(":slug/atelier")
   @ApiProduces("text/html")
-  async atelier(@Param("slug") slug: string, @Res({ passthrough: true }) response: ServerResponse) {
-    const tenant = await this.requirePublishedTenant(slug);
-    const input = await withTenant(this.database.connection, tenant.id, async (tx) => {
-      const theme = await publishedAppearance(tx, tenant.id, ThemeScope.STOREFRONT, tenant.name);
-      return atelierInput(tx, tenant, theme ?? normalizeAppearance(null, tenant.name), false);
-    });
-    return respondWithAtelier(response, input);
+  atelier(@Param("slug") slug: string, @Res({ passthrough: true }) response: ServerResponse) {
+    return this.renderPublished(slug, response, "index");
+  }
+
+  @Get(":slug/atelier/products/:productId")
+  @ApiProduces("text/html")
+  atelierProduct(
+    @Param("slug") slug: string,
+    @Param("productId", ParseUUIDPipe) productId: string,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ) {
+    return this.renderPublished(slug, response, "product", productId);
   }
 
   @Get(":slug/media/:id")
@@ -70,7 +77,15 @@ export class StoreController {
         return true;
       }
       const theme = await publishedAppearance(tx, tenantId, ThemeScope.STOREFRONT, name);
-      return theme?.logoId === imageId || theme?.bannerId === imageId;
+      if (theme?.logoId === imageId || theme?.bannerId === imageId) {
+        return true;
+      }
+      // Images picked in the published theme revision (hero images, etc.).
+      const picked = await tx.storeTheme.findFirst({
+        where: { tenantId, publishedRevision: { is: { mediaIds: { has: imageId } } } },
+        select: { tenantId: true },
+      });
+      return picked !== null;
     });
     if (!referenced) {
       throw new NotFoundException("Image not found.");
@@ -208,6 +223,31 @@ export class StoreController {
       await tx.orderItem.createMany({ data: items.map((item) => ({ ...item, tenantId, orderId: order.id })) });
       return orderView({ ...order, items });
     });
+  }
+
+  /** Server-side rendering from the published theme revision and the published branding. */
+  private async renderPublished(
+    slug: string,
+    response: ServerResponse,
+    template: "index" | "product",
+    productId?: string,
+  ) {
+    const tenant = await this.requirePublishedTenant(slug);
+    const page = await withTenant(this.database.connection, tenant.id, async (tx) => {
+      const [appearance, published] = await Promise.all([
+        publishedAppearance(tx, tenant.id, ThemeScope.STOREFRONT, tenant.name),
+        publishedThemeConfig(tx, tenant.id),
+      ]);
+      return renderTenantPage(tx, tenant, {
+        template,
+        ...(productId ? { productId } : {}),
+        theme: appearance ?? normalizeAppearance(null, tenant.name),
+        // Before the first publication the store shows the theme defaults.
+        config: published?.config ?? defaultThemeConfig(),
+        preview: false,
+      });
+    });
+    return respondWithAtelier(response, page);
   }
 
   private async requirePublishedTenant(slug: string) {
