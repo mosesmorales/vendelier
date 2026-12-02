@@ -1,7 +1,17 @@
 import { randomBytes, randomUUID, scrypt } from "node:crypto";
 import { createDatabase, MembershipRole, OrderStatus, ThemeScope } from "../src/index.js";
+import { DEMO_PASSWORD, demoTenants, STAFF_ROLES, type DemoTenant } from "./seed-data.js";
+import { mediaAvailable, mediaSkipReason, renderDemoImage } from "./seed-media.js";
+
+/*
+ * Seed de demostración. Es idempotente: cada entidad se busca por su clave natural
+ * (slug, email, SKU, número de pedido) y solo se crea si falta. Los cambios que el
+ * propietario haga desde Studio (temas publicados varias veces, productos editados,
+ * estado suspendido) no se sobrescriben al volver a ejecutarlo.
+ */
 
 const SCRYPT_OPTIONS = { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 };
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function hashDemoPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
@@ -16,270 +26,232 @@ function hashDemoPassword(password: string): Promise<string> {
   });
 }
 
-const demoTenants = [
-  {
-    slug: "urban-kicks",
-    name: "Urban Kicks",
-    ownerEmail: "owner@urbankicks.mx",
-    accent: "#4A6B11",
-    surface: "#F4F2ED",
-    products: [
-      {
-        name: "Tenis Volta Runner",
-        description: "Silueta urbana ligera con suela de doble densidad para uso diario.",
-        sku: "UK-VOLTA-01",
-        priceCents: 249900,
-        stock: 22,
-        options: [{ name: "Talla", values: ["25 MX", "26 MX", "27 MX", "28 MX"] }],
-        variants: [
-          { title: "25 MX", sku: "UK-VOLTA-25", priceCents: 249900, stock: 5, selectedOptions: { Talla: "25 MX" } },
-          { title: "26 MX", sku: "UK-VOLTA-26", priceCents: 249900, stock: 8, selectedOptions: { Talla: "26 MX" } },
-          { title: "27 MX", sku: "UK-VOLTA-27", priceCents: 249900, stock: 6, selectedOptions: { Talla: "27 MX" } },
-          { title: "28 MX", sku: "UK-VOLTA-28", priceCents: 249900, stock: 3, selectedOptions: { Talla: "28 MX" } },
-        ],
-      },
-      {
-        name: "Gorra Street Twill",
-        description: "Algodón cepillado con visera curva y ajuste posterior metálico.",
-        sku: "UK-CAP-02",
-        priceCents: 54900,
-        stock: 18,
-        options: [{ name: "Color", values: ["Negro", "Oliva"] }],
-        variants: [
-          { title: "Negro", sku: "UK-CAP-BLK", priceCents: 54900, stock: 12, selectedOptions: { Color: "Negro" } },
-          { title: "Oliva", sku: "UK-CAP-OLV", priceCents: 54900, stock: 6, selectedOptions: { Color: "Oliva" } },
-        ],
-      },
-    ],
-  },
-  {
-    slug: "casa-studio",
-    name: "Casa Studio",
-    ownerEmail: "owner@casastudio.mx",
-    accent: "#7A4E2D",
-    surface: "#F3E9DE",
-    products: [
-      {
-        name: "Lámpara Mesa Arcilla",
-        description: "Base torneada a mano con pantalla de lino natural y luz cálida.",
-        sku: "CS-LAMP-01",
-        priceCents: 329000,
-        stock: 11,
-        options: [{ name: "Acabado", values: ["Arena", "Terracota"] }],
-        variants: [
-          { title: "Arena", sku: "CS-LAMP-ARN", priceCents: 329000, stock: 7, selectedOptions: { Acabado: "Arena" } },
-          { title: "Terracota", sku: "CS-LAMP-TER", priceCents: 349000, stock: 4, selectedOptions: { Acabado: "Terracota" } },
-        ],
-      },
-      {
-        name: "Set 2 Tazas Gres",
-        description: "Cerámica de alta temperatura apta para lavavajillas.",
-        sku: "CS-MUG-02",
-        priceCents: 68000,
-        stock: 20,
-        options: [{ name: "Esmalte", values: ["Hueso", "Obsidiana"] }],
-        variants: [
-          { title: "Hueso", sku: "CS-MUG-HUE", priceCents: 68000, stock: 12, selectedOptions: { Esmalte: "Hueso" } },
-          { title: "Obsidiana", sku: "CS-MUG-OBS", priceCents: 68000, stock: 8, selectedOptions: { Esmalte: "Obsidiana" } },
-        ],
-      },
-    ],
-  },
-  {
-    slug: "bloom",
-    name: "Bloom",
-    ownerEmail: "owner@bloom.mx",
-    accent: "#2F5D3A",
-    surface: "#F5F4EA",
-    products: [
-      {
-        name: "Ramo Temporada Silvestre",
-        description: "Selección fresca de flores de temporada envueltas en papel kraft.",
-        sku: "BL-RAMO-01",
-        priceCents: 89000,
-        stock: 15,
-        options: [{ name: "Tamaño", values: ["Chico", "Mediano", "Grande"] }],
-        variants: [
-          { title: "Chico", sku: "BL-RAMO-S", priceCents: 69000, stock: 6, selectedOptions: { Tamaño: "Chico" } },
-          { title: "Mediano", sku: "BL-RAMO-M", priceCents: 89000, stock: 6, selectedOptions: { Tamaño: "Mediano" } },
-          { title: "Grande", sku: "BL-RAMO-L", priceCents: 119000, stock: 3, selectedOptions: { Tamaño: "Grande" } },
-        ],
-      },
-      {
-        name: "Maceta Cerámica Mate",
-        description: "Incluye plato drenante y sustrato preparado.",
-        sku: "BL-POT-02",
-        priceCents: 45000,
-        stock: 14,
-        options: [{ name: "Diámetro", values: ["14 cm", "20 cm"] }],
-        variants: [
-          { title: "14 cm", sku: "BL-POT-14", priceCents: 45000, stock: 9, selectedOptions: { Diámetro: "14 cm" } },
-          { title: "20 cm", sku: "BL-POT-20", priceCents: 62000, stock: 5, selectedOptions: { Diámetro: "20 cm" } },
-        ],
-      },
-    ],
-  },
-];
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
 
 const connectionString = process.env.DATABASE_MIGRATION_URL;
 if (!connectionString) {
   throw new Error("DATABASE_MIGRATION_URL is required to seed demo tenants.");
 }
 
-const demoPasswordHash = await hashDemoPassword("VendelierDemo2026!");
+const demoPasswordHash = await hashDemoPassword(DEMO_PASSWORD);
 const database = createDatabase(connectionString);
+type Transaction = Parameters<Parameters<typeof database.$transaction>[0]>[0];
 
-try {
-  await database.$transaction(async (transaction) => {
-    const publishedAt = new Date();
+if (!mediaAvailable) {
+  console.warn(`Seed sin imágenes: ${mediaSkipReason()}.`);
+}
 
-    for (const demo of demoTenants) {
-      const tenant = await transaction.tenant.upsert({
-        where: { slug: demo.slug },
-        update: { publishedAt },
-        create: { slug: demo.slug, name: demo.name, publishedAt },
-        select: { id: true, slug: true, name: true },
+async function seedAccounts(tx: Transaction, tenantId: string, demo: DemoTenant) {
+  const domain = demo.ownerEmail.split("@")[1];
+  const accounts = [
+    { email: demo.ownerEmail, role: MembershipRole.OWNER },
+    ...STAFF_ROLES.map(({ localPart, role }) => ({ email: `${localPart}@${domain}`, role: MembershipRole[role] })),
+  ];
+
+  let ownerId = "";
+  for (const account of accounts) {
+    const user = await tx.user.upsert({
+      where: { email: account.email },
+      update: {},
+      create: { email: account.email, passwordHash: demoPasswordHash },
+      select: { id: true },
+    });
+    await tx.membership.upsert({
+      where: { tenantId_userId: { tenantId, userId: user.id } },
+      update: {},
+      create: { tenantId, userId: user.id, role: account.role },
+    });
+    if (account.role === MembershipRole.OWNER) ownerId = user.id;
+  }
+  return ownerId;
+}
+
+async function createMediaAsset(
+  tx: Transaction,
+  tenantId: string,
+  kind: "product" | "logo" | "banner",
+  label: string,
+  demo: DemoTenant,
+  index = 0,
+) {
+  const image = await renderDemoImage(tenantId, kind, label, demo, index);
+  await tx.mediaAsset.create({ data: { id: image.id, tenantId, byteLength: image.byteLength } });
+  return image.id;
+}
+
+async function seedThemes(tx: Transaction, tenantId: string, ownerId: string, demo: DemoTenant, publishedAt: Date) {
+  const scopes = [ThemeScope.STUDIO, ThemeScope.STOREFRONT];
+  const rows = new Map(
+    (await tx.tenantThemeSettings.findMany({ where: { tenantId } })).map((row) => [row.scope, row]),
+  );
+
+  // Logo y banner se comparten entre ambos ámbitos: se reutilizan si ya existen y se crean una sola vez si faltan.
+  const reusable = (key: "logoId" | "bannerId") =>
+    scopes.map((scope) => asRecord(rows.get(scope)?.publishedJson)[key]).find((id): id is string => typeof id === "string") ?? null;
+  let logoId = reusable("logoId");
+  let bannerId = reusable("bannerId");
+
+  for (const scope of scopes) {
+    const existing = rows.get(scope);
+    // Una versión > 1 significa que el propietario ya publicó cambios propios: se respetan.
+    if (existing && existing.version > 1) continue;
+
+    if (!logoId && mediaAvailable) logoId = await createMediaAsset(tx, tenantId, "logo", demo.name, demo);
+    if (!bannerId && mediaAvailable) bannerId = await createMediaAsset(tx, tenantId, "banner", demo.tagline, demo);
+
+    const theme = {
+      displayName: demo.name,
+      logoId,
+      bannerId,
+      light: { background: "#FAF9F6", surface: demo.surface, text: "#141414", accent: demo.accent },
+      dark: { background: "#141414", surface: "#242424", text: "#FAF9F6", accent: demo.accent },
+    };
+
+    await tx.tenantThemeSettings.upsert({
+      where: { tenantId_scope: { tenantId, scope } },
+      update: { draftJson: theme, publishedJson: theme, version: 1, publishedAt, updatedById: ownerId },
+      create: { tenantId, scope, draftJson: theme, publishedJson: theme, version: 1, publishedAt, updatedById: ownerId },
+    });
+  }
+}
+
+async function seedProducts(tx: Transaction, tenantId: string, demo: DemoTenant) {
+  for (const [index, input] of demo.products.entries()) {
+    let product = await tx.product.findUnique({
+      where: { tenantId_sku: { tenantId, sku: input.sku } },
+      select: { id: true, imageId: true },
+    });
+
+    if (!product) {
+      const stock = input.variants.length > 0 ? input.variants.reduce((sum, v) => sum + v.stock, 0) : input.stock;
+      product = await tx.product.create({
+        data: {
+          tenantId,
+          name: input.name,
+          description: input.description,
+          sku: input.sku,
+          priceCents: input.priceCents,
+          stock,
+        },
+        select: { id: true, imageId: true },
       });
 
-      const user = await transaction.user.upsert({
-        where: { email: demo.ownerEmail },
-        update: {},
-        create: { email: demo.ownerEmail, passwordHash: demoPasswordHash },
-        select: { id: true },
-      });
-
-      await transaction.membership.upsert({
-        where: { tenantId_userId: { tenantId: tenant.id, userId: user.id } },
-        update: {},
-        create: { tenantId: tenant.id, userId: user.id, role: MembershipRole.OWNER },
-      });
-
-      const theme = {
-        displayName: demo.name,
-        logoId: null,
-        bannerId: null,
-        light: { background: "#FAF9F6", surface: demo.surface, text: "#141414", accent: demo.accent },
-        dark: { background: "#141414", surface: "#242424", text: "#FAF9F6", accent: demo.accent },
-      };
-
-      for (const scope of [ThemeScope.STUDIO, ThemeScope.STOREFRONT]) {
-        await transaction.tenantThemeSettings.upsert({
-          where: { tenantId_scope: { tenantId: tenant.id, scope } },
-          update: { draftJson: theme, publishedJson: theme, version: 1, publishedAt },
-          create: {
-            tenantId: tenant.id,
-            scope,
-            draftJson: theme,
-            publishedJson: theme,
-            version: 1,
-            publishedAt,
-          },
+      for (const [optionIndex, option] of input.options.entries()) {
+        const created = await tx.productOption.create({
+          data: { tenantId, productId: product.id, name: option.name, position: optionIndex },
+          select: { id: true },
+        });
+        await tx.productOptionValue.createMany({
+          data: option.values.map((value, position) => ({ tenantId, optionId: created.id, value, position })),
         });
       }
 
-      const existingProducts = await transaction.product.count({ where: { tenantId: tenant.id } });
-      if (existingProducts === 0) {
-        const createdProducts: { id: string; name: string; sku: string; priceCents: number; variantId: string | null; variantTitle: string | null }[] = [];
-
-        for (const productInput of demo.products) {
-          const product = await transaction.product.create({
-            data: {
-              tenantId: tenant.id,
-              name: productInput.name,
-              description: productInput.description,
-              sku: productInput.sku,
-              priceCents: productInput.priceCents,
-              stock: productInput.stock,
-            },
-            select: { id: true, name: true, sku: true, priceCents: true },
-          });
-
-          for (const [optIndex, opt] of productInput.options.entries()) {
-            const option = await transaction.productOption.create({
-              data: {
-                tenantId: tenant.id,
-                productId: product.id,
-                name: opt.name,
-                position: optIndex,
-              },
-              select: { id: true },
-            });
-
-            await transaction.productOptionValue.createMany({
-              data: opt.values.map((value, valIndex) => ({
-                tenantId: tenant.id,
-                optionId: option.id,
-                value,
-                position: valIndex,
-              })),
-            });
-          }
-
-          let firstVariant: { id: string; title: string; sku: string; priceCents: number } | null = null;
-          for (const variantInput of productInput.variants) {
-            const variant = await transaction.productVariant.create({
-              data: {
-                tenantId: tenant.id,
-                productId: product.id,
-                title: variantInput.title,
-                sku: variantInput.sku,
-                priceCents: variantInput.priceCents,
-                stock: variantInput.stock,
-                selectedOptions: variantInput.selectedOptions,
-              },
-              select: { id: true, title: true, sku: true, priceCents: true },
-            });
-            if (!firstVariant) firstVariant = variant;
-          }
-
-          createdProducts.push({
-            id: product.id,
-            name: product.name,
-            sku: firstVariant?.sku ?? product.sku,
-            priceCents: firstVariant?.priceCents ?? product.priceCents,
-            variantId: firstVariant?.id ?? null,
-            variantTitle: firstVariant?.title ?? null,
-          });
-        }
-
-        const primary = createdProducts[0];
-        if (primary) {
-          const orderSpecs = [
-            { number: `VD-${demo.slug.slice(0, 3).toUpperCase()}-1001`, status: OrderStatus.FULFILLED, customerName: "Sofía Ramírez", customerEmail: "sofia@ejemplo.mx", customerAddress: "Av. Reforma 220, CDMX" },
-            { number: `VD-${demo.slug.slice(0, 3).toUpperCase()}-1002`, status: OrderStatus.PENDING, customerName: "Diego Morales", customerEmail: "diego@ejemplo.mx", customerAddress: "Calle Morelos 45, Guadalajara" },
-          ];
-          for (const spec of orderSpecs) {
-            const order = await transaction.order.create({
-              data: {
-                tenantId: tenant.id,
-                number: spec.number,
-                checkoutKey: randomUUID(),
-                customerName: spec.customerName,
-                customerEmail: spec.customerEmail,
-                customerAddress: spec.customerAddress,
-                totalCents: primary.priceCents,
-                status: spec.status,
-              },
-              select: { id: true },
-            });
-            await transaction.orderItem.create({
-              data: {
-                tenantId: tenant.id,
-                orderId: order.id,
-                productId: primary.id,
-                variantId: primary.variantId,
-                name: primary.name,
-                variantTitle: primary.variantTitle,
-                sku: primary.sku,
-                quantity: 1,
-                priceCents: primary.priceCents,
-              },
-            });
-          }
-        }
-      }
+      await tx.productVariant.createMany({
+        data: input.variants.map((variant) => ({ tenantId, productId: product!.id, ...variant })),
+      });
     }
-  });
+
+    if (!product.imageId && mediaAvailable) {
+      const imageId = await createMediaAsset(tx, tenantId, "product", input.name, demo, index + 1);
+      await tx.product.update({ where: { tenantId_id: { tenantId, id: product.id } }, data: { imageId } });
+    }
+  }
+}
+
+async function seedOrders(tx: Transaction, tenantId: string, demo: DemoTenant) {
+  const prefix = `VD-${demo.slug.slice(0, 3).toUpperCase()}`;
+  const products = await tx.product.findMany({ where: { tenantId }, include: { variants: true } });
+
+  // SKU de variante (o de producto sin variantes) → datos para la línea de pedido.
+  const sellable = new Map<string, { productId: string; variantId: string | null; name: string; variantTitle: string | null; sku: string; priceCents: number }>();
+  for (const product of products) {
+    if (product.variants.length === 0) {
+      sellable.set(product.sku, { productId: product.id, variantId: null, name: product.name, variantTitle: null, sku: product.sku, priceCents: product.priceCents });
+    }
+    for (const variant of product.variants) {
+      sellable.set(variant.sku, { productId: product.id, variantId: variant.id, name: product.name, variantTitle: variant.title, sku: variant.sku, priceCents: variant.priceCents });
+    }
+  }
+
+  const now = Date.now();
+  for (const [index, spec] of demo.orders.entries()) {
+    const number = `${prefix}-${spec.suffix}`;
+    if (await tx.order.findUnique({ where: { tenantId_number: { tenantId, number } }, select: { id: true } })) continue;
+
+    const lines = spec.items.map(({ sku, quantity }) => {
+      const item = sellable.get(sku);
+      if (!item) throw new Error(`El SKU ${sku} del pedido ${number} no existe en el catálogo de ${demo.slug}.`);
+      return { ...item, quantity };
+    });
+
+    const order = await tx.order.create({
+      data: {
+        tenantId,
+        number,
+        checkoutKey: randomUUID(),
+        customerName: spec.customer.name,
+        customerEmail: spec.customer.email,
+        customerAddress: spec.customer.address,
+        totalCents: lines.reduce((sum, line) => sum + line.priceCents * line.quantity, 0),
+        status: OrderStatus[spec.status],
+        createdAt: new Date(now - spec.daysAgo * DAY_MS - index * 60 * 60 * 1000),
+      },
+      select: { id: true },
+    });
+    await tx.orderItem.createMany({ data: lines.map((line) => ({ tenantId, orderId: order.id, ...line })) });
+  }
+}
+
+try {
+  const publishedAt = new Date();
+
+  for (const demo of demoTenants) {
+    await database.$transaction(
+      async (tx) => {
+        const tenant = await tx.tenant.upsert({
+          where: { slug: demo.slug },
+          update: {},
+          create: { slug: demo.slug, name: demo.name, publishedAt },
+          select: { id: true, status: true, publishedAt: true },
+        });
+        if (tenant.status !== "ACTIVE") {
+          console.warn(`${demo.slug} está suspendida: se conserva su estado (actívala desde Control de plataforma).`);
+        }
+
+        // Publica las tiendas que aún no lo estén; no altera la fecha de las ya publicadas.
+        if (!tenant.publishedAt) {
+          await tx.tenant.update({ where: { id: tenant.id }, data: { publishedAt } });
+        }
+
+        const ownerId = await seedAccounts(tx, tenant.id, demo);
+        await seedThemes(tx, tenant.id, ownerId, demo, tenant.publishedAt ?? publishedAt);
+        await seedProducts(tx, tenant.id, demo);
+        await seedOrders(tx, tenant.id, demo);
+
+        const logged = await tx.platformAuditLog.count({
+          where: { targetTenantId: tenant.id, action: "tenant.published" },
+        });
+        if (logged === 0) {
+          await tx.platformAuditLog.create({
+            data: {
+              actor: "seed",
+              action: "tenant.published",
+              targetTenantId: tenant.id,
+              targetSlug: demo.slug,
+              details: { source: "seed" },
+              createdAt: tenant.publishedAt ?? publishedAt,
+            },
+          });
+        }
+      },
+      { timeout: 60_000, maxWait: 10_000 },
+    );
+  }
+
+  console.log(`Seed listo: ${demoTenants.map((demo) => demo.slug).join(", ")}.`);
+  console.log(`Cuentas: owner/admin/catalogo/pedidos/analista@<dominio de la tienda>. Contraseña demo: ${DEMO_PASSWORD}`);
 } finally {
   await database.$disconnect();
 }

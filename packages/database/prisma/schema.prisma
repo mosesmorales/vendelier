@@ -168,6 +168,7 @@ model ProductVariant {
   orderItems      OrderItem[]
 
   @@unique([tenantId, id])
+  @@unique([tenantId, productId, id])
   @@unique([tenantId, productId, title])
   @@unique([tenantId, sku])
   @@index([tenantId, productId])
@@ -220,7 +221,7 @@ model OrderItem {
   priceCents   Int             @map("price_cents")
   order        Order           @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Restrict)
   product      Product         @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
-  variant      ProductVariant? @relation(fields: [tenantId, variantId], references: [tenantId, id], onDelete: Restrict)
+  variant      ProductVariant? @relation(fields: [tenantId, productId, variantId], references: [tenantId, productId, id], onDelete: Restrict)
 
   @@index([tenantId, orderId])
   @@index([tenantId, productId])
@@ -239,6 +240,6 @@ model PlatformAuditLog {
   tenant         Tenant   @relation(fields: [targetTenantId], references: [id], onDelete: Restrict)
 
   @@index([createdAt])
-  @@index([targetTenantId])
+  @@index([targetTenantId, createdAt])
   @@map("platform_audit_logs")
 }
