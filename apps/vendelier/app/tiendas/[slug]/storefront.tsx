@@ -14,54 +14,10 @@ import {
 import { appearanceStyle, formatMoney, MediaImage, Notice, panelClass, secondaryClass, SkipLink } from "@vendelier/ui";
 import { ArrowUpRight, Search, ShoppingBag, Store as StoreIcon } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { CatalogueToolbar, filterCatalogue, Filters, initialFilters, ProductCard } from "./catalogue";
-import { CartPanel, ProductDetail, type CartLine } from "./purchase-panel";
-
-const maxDistinctProducts = 50;
-const maxQuantityPerProduct = 100;
-
-function maxOrderQuantity(stock: number) {
-  return Math.min(stock, maxQuantityPerProduct);
-}
-
-function lineKey(productId: string, variantId?: string) {
-  return `${productId}:${variantId ?? ""}`;
-}
-
-function cartStorageKey(slug: string) {
-  return `vendelier:cart:${slug}`;
-}
-
-function loadStoredCart(slug: string): Record<string, number> {
-  if (typeof window === "undefined") return {};
-  try {
-    const raw = window.localStorage.getItem(cartStorageKey(slug));
-    if (!raw) return {};
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) return {};
-    return Object.fromEntries(
-      Object.entries(parsed).filter((entry): entry is [string, number] =>
-        typeof entry[0] === "string" && typeof entry[1] === "number" && Number.isInteger(entry[1]) && entry[1] > 0,
-      ),
-    );
-  } catch {
-    return {};
-  }
-}
-
-function saveStoredCart(slug: string, quantities: Record<string, number>) {
-  if (typeof window === "undefined") return;
-  try {
-    if (Object.keys(quantities).length === 0) {
-      window.localStorage.removeItem(cartStorageKey(slug));
-    } else {
-      window.localStorage.setItem(cartStorageKey(slug), JSON.stringify(quantities));
-    }
-  } catch {
-    // Ignore storage quota / private mode failures.
-  }
-}
+import { CartPanel, ProductDetail } from "./purchase-panel";
+import { lineKey, maxOrderQuantity, useCart } from "./use-cart";
 
 function subscribeToHash(notify: () => void) {
   window.addEventListener("hashchange", notify);
@@ -86,7 +42,6 @@ export function Storefront({ slug }: { slug: string }) {
   const [filters, setFilters] = useState(initialFilters);
   const [selectedId, setSelectedId] = useState<string>();
   const [selectedVariantByProduct, setSelectedVariantByProduct] = useState<Record<string, string>>({});
-  const [quantities, setQuantities] = useState<Record<string, number>>(() => loadStoredCart(slug));
   const [cartEntryFromPointer, setCartEntryFromPointer] = useState(false);
   const [order, setOrder] = useState<Order>();
   const [receiptFromPointer, setReceiptFromPointer] = useState(false);
@@ -96,11 +51,15 @@ export function Storefront({ slug }: { slug: string }) {
   }), []);
   const cartActive = useSyncExternalStore(subscribeToCartPanel, readCartHash, () => false);
   const hasStore = Boolean(store);
+  const products = useMemo(() => store?.products ?? [], [store]);
+  const cartState = useCart(slug, products);
+  const { lines: cart, count: cartCount, total, adjust, clear, reconcile, availableToAdd: availableUnits } = cartState;
 
   useEffect(() => {
     const controller = new AbortController();
     api.store(slug, controller.signal).then((data) => {
       setStore(data);
+      reconcile(data.products);
       setLoading(false);
     }).catch((cause: unknown) => {
       if (controller.signal.aborted) return;
@@ -108,11 +67,7 @@ export function Storefront({ slug }: { slug: string }) {
       setLoading(false);
     });
     return () => controller.abort();
-  }, [slug]);
-
-  useEffect(() => {
-    saveStoredCart(slug, quantities);
-  }, [slug, quantities]);
+  }, [slug, reconcile]);
 
   useEffect(() => {
     if (hasStore && cartActive && !window.matchMedia("(min-width: 48rem)").matches) {
@@ -120,7 +75,6 @@ export function Storefront({ slug }: { slug: string }) {
     }
   }, [hasStore, cartActive]);
 
-  const products = store?.products ?? [];
   const visibleProducts = filterCatalogue(products, query, filters);
   const selected = visibleProducts.find((product) => product.id === selectedId) ??
     visibleProducts.find((product) => product.imageId) ?? visibleProducts[0];
@@ -135,26 +89,6 @@ export function Storefront({ slug }: { slug: string }) {
 
   const selectedVariant = selected ? activeVariantFor(selected) : undefined;
 
-  const cart: CartLine[] = [];
-  for (const product of products) {
-    if (product.variants.length > 0) {
-      for (const variant of product.variants) {
-        const key = lineKey(product.id, variant.id);
-        const quantity = quantities[key];
-        if (quantity) cart.push({ key, product, variant, quantity });
-      }
-    } else {
-      const key = lineKey(product.id);
-      const quantity = quantities[key];
-      if (quantity) cart.push({ key, product, quantity });
-    }
-  }
-
-  const cartCount = cart.reduce((count, item) => count + item.quantity, 0);
-  const total = cart.reduce((cents, item) => {
-    const price = item.variant ? item.variant.priceCents : item.product.priceCents;
-    return cents + price * item.quantity;
-  }, 0);
   const locked = paymentPending || refreshing;
   const theme = store?.theme;
   const storeName = theme?.displayName ?? store?.tenant.name ?? "Catálogo de la tienda";
@@ -166,23 +100,7 @@ export function Storefront({ slug }: { slug: string }) {
     try {
       const updated = await api.store(slug);
       setStore(updated);
-      setQuantities((current) => {
-        const nextEntries: [string, number][] = [];
-        for (const product of updated.products) {
-          if (product.variants.length > 0) {
-            for (const variant of product.variants) {
-              const key = lineKey(product.id, variant.id);
-              const qty = Math.min(current[key] ?? 0, maxOrderQuantity(variant.stock));
-              if (qty > 0) nextEntries.push([key, qty]);
-            }
-          } else {
-            const key = lineKey(product.id);
-            const qty = Math.min(current[key] ?? 0, maxOrderQuantity(product.stock));
-            if (qty > 0) nextEntries.push([key, qty]);
-          }
-        }
-        return Object.fromEntries(nextEntries);
-      });
+      reconcile(updated.products);
     } catch (cause) {
       setError(storeError(cause));
     } finally {
@@ -190,30 +108,15 @@ export function Storefront({ slug }: { slug: string }) {
     }
   }
 
-  function adjustLineQuantity(key: string, stock: number, update: (quantity: number) => number) {
-    setQuantities((current) => {
-      const existing = current[key] ?? 0;
-      if (existing === 0 && Object.keys(current).length >= maxDistinctProducts) return current;
-      const next = Math.max(0, Math.min(update(existing), maxOrderQuantity(stock)));
-      if (next === existing) return current;
-      if (next > 0) return { ...current, [key]: next };
-      return Object.fromEntries(Object.entries(current).filter(([id]) => id !== key));
-    });
-  }
-
   function availableToAdd(product: Product, variant?: ProductVariant) {
-    const key = lineKey(product.id, variant?.id);
-    const stock = variant ? variant.stock : product.stock;
-    const quantity = quantities[key] ?? 0;
-    if (quantity === 0 && cart.length >= maxDistinctProducts) return 0;
-    return Math.max(0, maxOrderQuantity(stock) - quantity);
+    return availableUnits(product, variant);
   }
 
   function addToCart(product: Product, variant: ProductVariant | undefined, amount: number, fromPointer: boolean) {
     setCartEntryFromPointer(fromPointer);
     const key = lineKey(product.id, variant?.id);
     const stock = variant ? variant.stock : product.stock;
-    adjustLineQuantity(key, stock, (quantity) => quantity + amount);
+    adjust(key, stock, (quantity) => quantity + amount);
   }
 
   function openDetail(product: Product) {
@@ -231,7 +134,7 @@ export function Storefront({ slug }: { slug: string }) {
   function confirm(purchase: Order, fromPointer: boolean) {
     setOrder(purchase);
     setReceiptFromPointer(fromPointer);
-    setQuantities({});
+    clear();
     if (!readCartHash()) navigateToPanel("#carrito");
     void refresh();
   }
@@ -383,7 +286,7 @@ export function Storefront({ slug }: { slug: string }) {
                     locked={locked}
                     maxOrderQuantity={maxOrderQuantity}
                     onQuantity={(line, quantity) =>
-                      adjustLineQuantity(line.key, line.variant ? line.variant.stock : line.product.stock, () => quantity)
+                      adjust(line.key, line.variant ? line.variant.stock : line.product.stock, () => quantity)
                     }
                     onPending={setPaymentPending}
                     onConfirm={confirm}
