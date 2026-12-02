@@ -186,7 +186,7 @@ pnpm --filter @vendelier/database db:seed
 pnpm dev                             # Next :3000 + Nest :4000
 ```
 
-- Si abres la web en `http://127.0.0.1:3000`, define `VENDELIER_ORIGIN=http://127.0.0.1:3000` en `.env`. Sin esa variable la API solo acepta escrituras desde `http://localhost:3000` a `3003` (lista predeterminada de CORS) o desde su propio origen; el navegador envía `Origin: http://127.0.0.1:3000` y la API lo rechazaría con 403. Comprobado ejecutando `createApp()` (403 con `127.0.0.1:3000`, pasa con `localhost:3000`).
+- La API acepta por defecto escrituras desde `http://localhost` y `http://127.0.0.1` en los puertos `3000` a `3003` (lista predeterminada de CORS en `apps/api/src/create-app.ts`). Define `VENDELIER_ORIGIN` solo con otro origen público o en despliegue.
 - Cuentas demo (contraseña `VendelierDemo2026!`): `owner@urbankicks.mx`, `owner@casastudio.mx`, `owner@bloom.mx`.
 - Control (`/control`) pide el valor local de `DEMO_ADMIN_TOKEN`.
 - Verificación: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:integration`. Para las pruebas con base de datos: `pnpm --filter @vendelier/database db:test` y `API_FLOW_TEST=1 pnpm --filter @vendelier/api test` (se ejecuta con `SESSION_SECRET` y `DEMO_ADMIN_TOKEN` definidos).

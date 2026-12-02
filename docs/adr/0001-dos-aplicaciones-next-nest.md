@@ -19,7 +19,7 @@ Las páginas llaman siempre a `/api/...` en su **mismo origen**. El Route Handle
 Reglas derivadas:
 
 1. El navegador solo conoce el origen del frontend; la cookie de sesión (`vendelier_session`, HTTP-only, `SameSite=Lax`) pertenece a ese origen.
-2. El backend valida el encabezado `Origin` en métodos de escritura. Acepta el origen público configurado (`VENDELIER_ORIGIN`), el de la propia petición y la lista `API_CORS_ORIGINS` (por defecto `http://localhost:3000` a `3003`).
+2. El backend valida el encabezado `Origin` en métodos de escritura. Acepta el origen público configurado (`VENDELIER_ORIGIN`), el de la propia petición y la lista `API_CORS_ORIGINS` (por defecto `localhost` y `127.0.0.1`, puertos `3000` a `3003`).
 3. El backend sigue siendo un **monolito modular** (un solo proceso y una sola base de datos). Los límites de dominio se expresan en `apps/api/src/commerce` y en `packages/database`.
 4. Los tipos compartidos viven en `@vendelier/api-client`; no hay generación desde OpenAPI todavía.
 5. `pnpm dev` y `pnpm start` ejecutan ambos procesos con Turborepo; `pnpm test:integration` arranca los dos en puertos efímeros y verifica el reenvío.
@@ -29,7 +29,7 @@ Reglas derivadas:
 - Se puede desplegar o escalar cada aplicación por separado y probar la API sin Next.
 - Cada petición pasa por un salto HTTP adicional. El Route Handler lee el cuerpo completo (`arrayBuffer`) antes de reenviar, así que no hay *streaming* de subidas grandes; el límite práctico lo marca el backend.
 - El Route Handler no añade `X-Forwarded-*` ni reescribe `Host`. Detrás de un proxy HTTPS hay que definir `VENDELIER_ORIGIN` y `SESSION_COOKIE_SECURE=true` en el backend.
-- Con `127.0.0.1:3000` como origen de desarrollo, `VENDELIER_ORIGIN` debe coincidir con él (ver [Contexto](../CONTEXT.md#6-cómo-correr-el-proyecto)).
+- `localhost` y `127.0.0.1` (puertos `3000` a `3003`) son orígenes de desarrollo válidos sin configurar `VENDELIER_ORIGIN` (ver [Contexto](../CONTEXT.md#6-cómo-correr-el-proyecto)).
 - Se mantiene una sola fuente de verdad para reglas de negocio: el backend. Next no accede a PostgreSQL.
 
 ## Alternativas descartadas
