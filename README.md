@@ -2,7 +2,7 @@
 
 Vendelier («The Art of Commerce») es una plataforma de comercio electrónico multiempresa para que negocios independientes publiquen y operen su propia tienda. El MVP apunta a México y usa pagos de prueba.
 
-- [Plan maestro de implementación](resources/Vendelier_Plan_Maestro_Implementacion.pdf): especificación del producto (no acredita lo ya construido).
+- [Plan maestro de implementación](resources/Vendelier_Plan_Maestro_Implementacion.pdf) y [Plan maestro adaptativo](resources/Vendelier_Plan_Maestro_Adaptativo.md): especificaciones del producto y la arquitectura (no acreditan lo ya construido).
 - [Contexto del proyecto](docs/CONTEXT.md): visión, stack real, estado frente al plan, prioridades y deuda conocida. Empieza aquí.
 - [Arquitectura de dos aplicaciones](docs/architecture/modular-monolith.md) y [decisiones (ADR)](docs/adr/README.md).
 - [CLAUDE.md](CLAUDE.md): guía para agentes de código.

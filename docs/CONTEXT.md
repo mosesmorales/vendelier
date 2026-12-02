@@ -8,7 +8,15 @@ Documento de entrada para quien llegue al repositorio (persona o agente). Resume
 
 Vendelier («The Art of Commerce») es un SaaS de comercio electrónico **multiempresa** para negocios independientes de México: una sola infraestructura, varias empresas, y marca, datos y configuración aislados por empresa. El objetivo es un MVP demostrable (portafolio) con compra en modo prueba y una base para comercializarlo después.
 
-Fuente de verdad del producto: [`resources/Vendelier_Plan_Maestro_Implementacion.pdf`](../resources/Vendelier_Plan_Maestro_Implementacion.pdf) (v2.0, 24 de noviembre de 2026). Es una **especificación de planificación**: no acredita funcionalidades implementadas. Los logotipos y el kit de marca están en [`resources/kit_logos/`](../resources/kit_logos/).
+### Documentos de planificación
+
+| Documento | Qué aporta |
+| --- | --- |
+| [`resources/Vendelier_Plan_Maestro_Implementacion.pdf`](../resources/Vendelier_Plan_Maestro_Implementacion.pdf) (v2.0, 24 nov 2026) | Producto, diseño (tokens, Stitch/Figma), módulos de Studio y Store, modelo de datos conceptual, hitos H1–H5 y roadmap de 16 semanas. |
+| [`resources/Vendelier_Plan_Maestro_Adaptativo.md`](../resources/Vendelier_Plan_Maestro_Adaptativo.md) (v1.1) | Arquitectura de largo plazo: Theme Engine con LiquidJS (secciones/bloques JSON, revisiones, editor visual), módulos de API, entitlements, Control y los **12 criterios de aceptación del MVP** (§15). |
+| `execution-plan.md` y `vendelier-audit.md` (adjuntos del encargo, fuera del repo) | Plan de ejecución y auditoría de código contra el plan v1.1. **Están desfasados**: la auditoría describe un monolito con `server.mjs`, sin variantes, sin seed completo y sin RBAC; casi todo lo de su fase 1 y 2 ya está en `main` (ver §4). |
+
+Ambos planes son **especificaciones de planificación**: no acreditan funcionalidades implementadas. Ante contradicción entre ellos, el PDF v2.0 (más reciente en producto y diseño) manda en producto/UI y el Adaptativo en arquitectura de temas y plataforma. Los logotipos y el kit de marca están en [`resources/kit_logos/`](../resources/kit_logos/).
 
 ### Superficies del producto
 
@@ -124,6 +132,25 @@ Leyenda: ✅ hecho · 🟡 parcial · ⬜ pendiente · 🚫 fuera del MVP (fase 
 | Salud del servicio | 🟡 | `GET /api/health` (liveness). |
 | OpenAPI | 🟡 | Swagger generado desde los decoradores; faltan descripciones y esquemas de error. |
 
+### Criterios de aceptación del MVP (Plan Adaptativo §15)
+
+| # | Criterio | Estado en `main` |
+| --- | --- | --- |
+| 1 | Dos tenants operan de forma independiente (usuarios, catálogos, pedidos, marca) | ✅ 3 tiendas seed con cuentas, productos con variantes y pedidos; el registro crea tiendas nuevas. |
+| 2 | Pruebas negativas de aislamiento | ✅ `db:test` y flujo HTTP (cobertura básica). |
+| 3 | Publicar en subdominio sin tocar código | ❌ Solo `/tiendas/<slug>`. |
+| 4 | Un mismo tema Liquid para dos tiendas con configuración distinta | 🟡 Colores y marca distintos; las secciones no se configuran por tienda. |
+| 5 | Comerciante cambia logo, colores, fuentes, contenido y orden de secciones | 🟡 Logo, banner y colores; no fuentes ni secciones. |
+| 6 | Preview y producción usan el mismo renderer; borradores no públicos | ✅ Mismo `renderAtelier`; el borrador exige sesión. |
+| 7 | Una revisión inválida no reemplaza la publicada | ✅ Revisión optimista y validación de contraste al publicar. |
+| 8 | Catálogo, variantes, stock, carrito y checkout sandbox completos | ✅ Con carrito en `localStorage` y pago simulado. |
+| 9 | Reintentos de webhooks no duplican pagos/pedidos/stock | ❌ No hay webhooks (la idempotencia actual es por `checkoutKey`). |
+| 10 | Control gestiona empresas y capacidades con auditoría | 🟡 Suspensión/reactivación auditada; sin capacidades, planes ni entitlements. |
+| 11 | Pruebas de integración, E2E, seguridad y rendimiento documentadas | 🟡 Integración y aislamiento; sin E2E, carga ni resultados documentados. |
+| 12 | Backups, restauración, observabilidad y runbook | ❌ |
+
+Balance: **5 cumplidos, 4 parciales, 3 pendientes** (la auditoría desfasada contaba 3 de 12).
+
 ### Hitos del plan
 
 | Hito | Situación |
@@ -136,7 +163,7 @@ Leyenda: ✅ hecho · 🟡 parcial · ⬜ pendiente · 🚫 fuera del MVP (fase 
 
 ## 5. Prioridades sugeridas
 
-Orden propuesto según el plan y los huecos reales (confirma con el responsable del producto):
+Orden propuesto según los planes y los huecos reales (confirma con el responsable del producto). De la lista del plan de ejecución, ya están hechos: seed completo, variantes, carrito persistente, gestión de tenants con auditoría, secciones JSON de Atelier, RBAC, borrado de productos, error boundaries y pedidos con correo/dirección. Los siguientes puntos de prioridad media de la auditoría (pasarela, editor visual de temas, categorías, clientes, descuentos, correo, inventario con movimientos, SEO, E2E, subdominios) siguen pendientes y se reparten en los puntos de abajo.
 
 1. **Cerrar la compra sandbox (H4)**: estados separados de pedido/pago/fulfillment, intención de pago simulada, webhook idempotente y reservas de inventario con expiración.
 2. **Endurecer seguridad y operación**: recuperación/establecimiento de contraseña (hoy los invitados no pueden entrar), limitación de intentos, variable `VENDELIER_ORIGIN` obligatoria en despliegue, usuarios de plataforma en lugar de token compartido.

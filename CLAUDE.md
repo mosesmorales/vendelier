@@ -4,7 +4,7 @@ Guía para agentes que trabajan en Vendelier. Contexto completo en [`docs/CONTEX
 
 ## Qué es
 
-SaaS de comercio electrónico multiempresa («The Art of Commerce») para negocios independientes de México. MVP demostrable con compra en modo prueba. El plan de producto es [`resources/Vendelier_Plan_Maestro_Implementacion.pdf`](resources/Vendelier_Plan_Maestro_Implementacion.pdf): es una especificación, **no** prueba de lo implementado. Ante duda sobre el estado real, lee el código y [`docs/CONTEXT.md`](docs/CONTEXT.md).
+SaaS de comercio electrónico multiempresa («The Art of Commerce») para negocios independientes de México. MVP demostrable con compra en modo prueba. Los planes son [`resources/Vendelier_Plan_Maestro_Implementacion.pdf`](resources/Vendelier_Plan_Maestro_Implementacion.pdf) (producto y diseño) y [`resources/Vendelier_Plan_Maestro_Adaptativo.md`](resources/Vendelier_Plan_Maestro_Adaptativo.md) (arquitectura, temas y criterios de aceptación del MVP): son especificaciones, **no** prueba de lo implementado. Ante duda sobre el estado real, lee el código y [`docs/CONTEXT.md`](docs/CONTEXT.md).
 
 ## Dos aplicaciones
 
