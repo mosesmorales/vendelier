@@ -4,6 +4,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsDefined,
   IsEmail,
   IsIn,
@@ -292,4 +293,19 @@ export class CheckoutDto {
 
 export function isTenantSlug(slug: string): boolean {
   return slug.length <= 63 && SLUG_PATTERN.test(slug);
+}
+
+export class CatalogImportDto {
+  @ApiProperty({ enum: ["json", "csv"] })
+  @IsIn(["json", "csv"])
+  format!: "json" | "csv";
+
+  @ApiProperty({ maxLength: 1_048_576, description: "File contents: a store package or product array (JSON) or CSV text." })
+  @IsString()
+  @MaxLength(1_048_576)
+  content!: string;
+
+  @ApiProperty({ description: "true validates and returns the plan without writing." })
+  @IsBoolean()
+  dryRun!: boolean;
 }

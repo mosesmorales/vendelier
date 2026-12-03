@@ -5,7 +5,9 @@ import { type INestApplication, type NestApplicationOptions, ValidationPipe } fr
 import { NestFactory } from "@nestjs/core";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { AppModule } from "./app.module.js";
+import { MAX_IMPORT_CONTENT_BYTES } from "./commerce/catalog-import.js";
 import { SESSION_COOKIE } from "./commerce/security.js";
+import { largeJsonBody } from "./large-json-body.js";
 
 export interface ApiRoutingOptions {
   globalPrefix?: string;
@@ -41,6 +43,8 @@ export async function createApp(
     }
     next();
   });
+  // JSON escaping can roughly double the file size inside the request body.
+  app.use(largeJsonBody(/\/studio\/catalog\/import$/, 2 * MAX_IMPORT_CONTENT_BYTES + 64 * 1024));
   if (origins.size > 0) {
     app.enableCors({ credentials: true, origin: [...origins] });
   }

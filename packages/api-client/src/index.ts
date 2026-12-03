@@ -189,6 +189,27 @@ export interface CheckoutInput {
   payment: "approved" | "declined";
 }
 
+export type CatalogImportFormat = "json" | "csv";
+export type CatalogImportAction = "create" | "update" | "skip";
+
+export interface CatalogImportInput {
+  format: CatalogImportFormat;
+  /** File contents, at most 1 MB. */
+  content: string;
+  /** true validates and returns the plan without writing anything. */
+  dryRun: boolean;
+}
+
+export interface CatalogImportResult {
+  dryRun: boolean;
+  /** false when dryRun or when any row has an error (nothing is written in that case). */
+  applied: boolean;
+  summary: Record<CatalogImportAction, number>;
+  items: { row: number; sku: string; name: string; action: CatalogImportAction }[];
+  /** row is 1-based: product index in JSON, file line in CSV (header = 1). row 0 = the whole file. */
+  errors: { row: number; field?: string; message: string }[];
+}
+
 export interface PlatformAuditEntry {
   id: string;
   actor: string;
@@ -335,6 +356,8 @@ export const api = {
     request<Product>(`/studio/products/${encodeURIComponent(id)}`, { method: "PATCH", body }),
   deleteProduct: (id: string) =>
     request<void>(`/studio/products/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  importCatalog: (body: CatalogImportInput) =>
+    request<CatalogImportResult>("/studio/catalog/import", { method: "POST", body }),
   publish: () => request<Tenant>("/studio/publish", { method: "POST" }),
   fulfill: (id: string) =>
     request<Order>(`/studio/orders/${encodeURIComponent(id)}/fulfillment`, {

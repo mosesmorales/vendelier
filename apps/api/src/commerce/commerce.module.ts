@@ -3,6 +3,7 @@ import { MediaStorageService } from "../media/media-storage.service.js";
 import { AppearanceController } from "./appearance.controller.js";
 import { AuthController } from "./auth.controller.js";
 import { AuthService } from "./auth.service.js";
+import { CatalogImportController } from "./catalog-import.controller.js";
 import { DatabaseService } from "./database.service.js";
 import { PlatformController } from "./platform.controller.js";
 import { RateLimitGuard } from "./rate-limit.js";
@@ -16,6 +17,7 @@ import { ThemeEditorController } from "./theme-editor.controller.js";
   controllers: [
     AuthController,
     StudioController,
+    CatalogImportController,
     TeamController,
     AppearanceController,
     ThemeEditorController,
