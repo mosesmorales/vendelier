@@ -31,7 +31,7 @@ test("importación: un archivo válido muestra qué se creará", async ({ page }
   await panel.getByRole("button", { name: "Revisar archivo" }).click();
 
   await expect(panel.getByRole("list", { name: "Resumen de la importación" })).toContainText("1 por crear");
-  await expect(panel.getByText(sku)).toBeVisible();
+  await expect(panel.getByText(`${sku} · línea 2`)).toBeVisible();
   await expect(panel.getByRole("button", { name: "Importar 1 producto" })).toBeEnabled();
 });
 
@@ -51,6 +51,7 @@ test("importación: confirmar aplica y recarga el catálogo", async ({ page }) =
           { row: 1, sku: "E2E-NUEVO", name: "Nuevo E2E", action: "create" },
           { row: 2, sku: "E2E-VIEJO", name: "Viejo E2E", action: "update" },
         ],
+        collections: [{ handle: "e2e", title: "Colección E2E", action: "create" }],
         errors: [],
       },
     });
@@ -61,6 +62,7 @@ test("importación: confirmar aplica y recarga el catálogo", async ({ page }) =
   await expect(panel.getByRole("radio", { name: "JSON" })).toBeChecked();
   await panel.getByRole("button", { name: "Revisar archivo" }).click();
   await expect(panel.getByText("Nuevo E2E")).toBeVisible();
+  await expect(panel.getByRole("list", { name: "Colecciones del archivo" })).toContainText("Colección E2E · crear");
   await panel.getByRole("button", { name: "Importar 2 productos" }).click();
 
   await expect(page.getByText("Catálogo importado: 1 producto nuevo y 1 actualizado.")).toBeVisible();

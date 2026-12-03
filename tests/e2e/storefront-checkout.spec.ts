@@ -51,3 +51,16 @@ test("checkout simulado con pago rechazado no crea pedido", async ({ page }) => 
   await expect(checkout.locator("#checkout-error")).toBeVisible();
   await expect(cart.getByText("El pago de prueba fue aprobado.")).toHaveCount(0);
 });
+
+test("de la tienda a la página del producto con su URL propia", async ({ page }) => {
+  await page.goto(`/tiendas/${storeSlug}`);
+  const detail = page.getByRole("complementary", { name: "Detalle y carrito" });
+  const name = (await detail.getByRole("heading", { level: 2 }).first().textContent())!.trim();
+  await detail.getByRole("link", { name: "Ver página del producto" }).click();
+
+  await expect(page).toHaveURL(new RegExp(`/tiendas/${storeSlug}/p/[a-z0-9]+(-[a-z0-9]+)*$`));
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Agregar al carrito" })).toBeVisible();
+  await page.getByRole("link", { name: /Volver a la tienda/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/tiendas/${storeSlug}$`));
+});

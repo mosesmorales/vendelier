@@ -2,7 +2,7 @@
 
 import { api, errorMessage, type CatalogImportFormat, type CatalogImportResult } from "@vendelier/api-client";
 import { actionClass, fieldClass, Notice, panelClass, secondaryClass } from "@vendelier/ui";
-import { FileUp, ListChecks, Upload } from "lucide-react";
+import { ListChecks, Upload } from "lucide-react";
 import { useRef, useState, type ChangeEvent } from "react";
 
 const maxBytes = 1024 * 1024;
@@ -195,8 +195,21 @@ export function CatalogImport({ disabled, onImported }: { disabled: boolean; onI
             </details>
           )}
 
+          {(preview.collections?.length ?? 0) > 0 && (
+            <div className="grid gap-1.5 text-sm">
+              <p className="font-semibold">Colecciones</p>
+              <ul className="flex flex-wrap gap-2 text-xs" aria-label="Colecciones del archivo">
+                {preview.collections.map((collection) => (
+                  <li key={collection.handle} className={`rounded-full px-2.5 py-1 font-semibold ${actionTone[collection.action]}`}>
+                    {collection.title} · {actionLabel[collection.action].toLowerCase()}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <button type="button" className={actionClass + " justify-self-start"} disabled={!canApply} onClick={() => submit(false)}>
-            {working === "apply" ? <FileUp size={16} aria-hidden="true" /> : <Upload size={16} aria-hidden="true" />}
+            <Upload size={16} aria-hidden="true" />
             {working === "apply" ? "Importando…" : `Importar ${changes} ${changes === 1 ? "producto" : "productos"}`}
           </button>
         </div>
