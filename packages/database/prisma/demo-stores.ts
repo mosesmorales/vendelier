@@ -22,6 +22,11 @@ export const STAFF_ROLES = [
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 export const DEMO_STORES_DIR = fileURLToPath(new URL("../demo-stores/", import.meta.url));
 
+/** Lee JSON tolerando el BOM que agregan algunos editores de Windows. */
+function readJson(file: string): unknown {
+  return JSON.parse(readFileSync(file, "utf8").replace(/^﻿/, ""));
+}
+
 export type LoadedStore = { slug: string; file: string; data: StorePackage };
 export class StorePackageError extends Error {
   constructor(
@@ -47,7 +52,7 @@ export function loadStorePackage(slug: string): LoadedStore {
   }
   let raw: unknown;
   try {
-    raw = JSON.parse(readFileSync(file, "utf8"));
+    raw = readJson(file);
   } catch (error) {
     throw new StorePackageError(file, [{ path: "", message: `JSON inválido: ${(error as Error).message}` }]);
   }
@@ -92,7 +97,7 @@ function readCredits(folder: string, warnings: string[]): Map<string, PhotoCredi
   if (!existsSync(file)) return credits;
   let raw: unknown;
   try {
-    raw = JSON.parse(readFileSync(file, "utf8"));
+    raw = readJson(file);
   } catch (error) {
     warnings.push(`${file}: JSON inválido (${(error as Error).message}).`);
     return credits;

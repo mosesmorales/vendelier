@@ -49,6 +49,7 @@ Requisitos: Node 24.21.0, pnpm 10.28.0, PostgreSQL 17. `SESSION_SECRET` y `DEMO_
 | --- | --- |
 | Endpoint nuevo | Controlador y DTO en `apps/api/src/commerce`, vista en `views.ts`, tipos en `packages/api-client/src/index.ts`, documentar en `docs/architecture/foundations.md` |
 | Esquema de BD | `packages/database/prisma/schema.prisma` + migración nueva + `seed.ts` + `docs/database/local.md` |
+| Datos demo / formato de catálogo | `packages/database/demo-stores/<slug>/store.json`, validador `packages/database/src/store-package.ts`, `docs/database/store-packages.md` |
 | Pantalla de Studio | `apps/vendelier/app/studio/*` (estado por hash `#resumen`, `#apariencia`, `#equipo`…) |
 | Tienda pública | `apps/vendelier/app/tiendas/[slug]/*` (carrito en `localStorage` por slug) |
 | Tema Atelier | `themes/atelier/**` y `packages/theme-engine/src/index.ts` |

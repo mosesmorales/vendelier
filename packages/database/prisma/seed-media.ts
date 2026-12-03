@@ -1,10 +1,16 @@
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-type Sharp = (input: Buffer) => { webp(options: { quality: number }): { toBuffer(): Promise<Buffer> } };
+type SharpPipeline = {
+  rotate(): SharpPipeline;
+  resize(width: number, height: number, options: { fit: "inside" | "cover"; withoutEnlargement?: boolean; position?: string }): SharpPipeline;
+  webp(options: { quality: number }): SharpPipeline;
+  toBuffer(): Promise<Buffer>;
+};
+type Sharp = (input: Buffer) => SharpPipeline;
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 
@@ -107,6 +113,10 @@ function artwork(kind: MediaKind, label: string, brand: Brand, seed: number): { 
 
 export type StoredImage = { id: string; byteLength: number };
 
+export function mediaRoot(): string {
+  return resolve(repoRoot, process.env.MEDIA_ROOT || ".vendelier-local/media");
+}
+
 /** Renderiza una imagen sintética y la guarda como `<MEDIA_ROOT>/<tenantId>/<id>.webp`. */
 export async function renderDemoImage(
   tenantId: string,
@@ -117,11 +127,26 @@ export async function renderDemoImage(
 ): Promise<StoredImage> {
   if (!sharp) throw new Error(mediaSkipReason());
   const { svg } = artwork(kind, label, brand, seed);
-  const bytes = await sharp(Buffer.from(svg)).webp({ quality: 82 }).toBuffer();
+  return storeWebp(tenantId, await sharp(Buffer.from(svg)).webp({ quality: 82 }).toBuffer());
+}
 
+/**
+ * Convierte una foto real a WebP (orientación EXIF aplicada, sin metadatos) con el tamaño de su uso:
+ * producto/colección hasta 1600 px, logo hasta 512 px y banner recortado a 1600×600.
+ */
+export async function importDemoPhoto(tenantId: string, kind: MediaKind | "collection", file: string): Promise<StoredImage> {
+  if (!sharp) throw new Error(mediaSkipReason());
+  let pipeline = sharp(await readFile(file)).rotate();
+  pipeline =
+    kind === "banner" ? pipeline.resize(1600, 600, { fit: "cover", position: "attention" })
+    : kind === "logo" ? pipeline.resize(512, 512, { fit: "inside", withoutEnlargement: true })
+    : pipeline.resize(1600, 1600, { fit: "inside", withoutEnlargement: true });
+  return storeWebp(tenantId, await pipeline.webp({ quality: 82 }).toBuffer());
+}
+
+async function storeWebp(tenantId: string, bytes: Buffer): Promise<StoredImage> {
   const id = randomUUID();
-  const mediaRoot = resolve(repoRoot, process.env.MEDIA_ROOT || ".vendelier-local/media");
-  const file = resolve(mediaRoot, tenantId, `${id}.webp`);
+  const file = resolve(mediaRoot(), tenantId, `${id}.webp`);
   const temporary = `${file}.${randomUUID()}.tmp`;
   await mkdir(dirname(file), { recursive: true });
   try {

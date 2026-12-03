@@ -104,9 +104,9 @@ Leyenda: ✅ hecho · 🟡 parcial · ⬜ pendiente · 🚫 fuera del MVP (fase 
 | Módulo del plan | Estado | Notas |
 | --- | --- | --- |
 | Overview | 🟡 | Ventas, pedidos y existencias bajas (menos de 5 unidades). Sin visitas, conversión, funnel ni rango de fechas. |
-| Productos | 🟡 | CRUD con SKU, precio, stock, imagen, opciones y variantes. Sin categorías ni descripción rica. |
-| Inventario | 🟡 | Stock por producto y variante, descuento atómico en compra. Sin movimientos, reservas ni ajustes con motivo. |
-| Colecciones | ⬜ | |
+| Productos | 🟡 | CRUD con SKU, `handle` único por tienda (base de datos), precio, stock, imagen, opciones y variantes. Sin descripción rica. |
+| Inventario | 🟡 | Stock por producto y variante, descuento atómico en compra. La base registra cada cambio en `stock_movements` con motivo (`setStockContext`) y recalcula el stock del producto como suma de variantes. Sin reservas ni pantalla de historial. |
+| Colecciones | 🟡 | Tablas `collections` y `collection_products` con RLS y datos demo ([paquetes de tienda](database/store-packages.md)); faltan endpoints y pantallas. |
 | Pedidos | 🟡 | Lista con cliente y dirección, marcar como preparado. Estados: solo `pending` y `fulfilled`. Sin timeline ni pago/envío separados. |
 | Clientes / Analytics | ⬜ | No hay tabla `customers`: el comprador vive en el pedido. |
 | Apariencia y marca | ✅/🟡 | Borrador/publicación atómica por ámbito (Studio y Storefront), contraste validado, revisión optimista, importación de imágenes. Falta historial y *rollback* (fase 2) y la lista de fuentes aprobadas. |
@@ -200,7 +200,7 @@ Variables de entorno: [tabla en la arquitectura](architecture/modular-monolith.m
 - **Sin límite de intentos** en `/auth/login` ni en el checkout.
 - **Sesión de 8 horas sin revocación** (cookie firmada, sin tabla de sesiones).
 - **Una sola tienda por usuario**: `vendelier_find_member_tenant` devuelve una membresía (propietario primero); no hay selector de empresa.
-- **Stock duplicado**: `products.stock` y `product_variants.stock` coexisten; con variantes, el stock del producto se mantiene como suma. Cualquier ajuste debe respetar ambas cifras (ver [ADR 0003](adr/0003-variantes-de-producto.md)).
+- **Stock duplicado**: `products.stock` y `product_variants.stock` coexisten; con variantes, el stock del producto se mantiene como suma (desde la migración `20261203000000` la base lo recalcula al confirmar cada transacción). Cada cambio queda en `stock_movements` (ver [ADR 0003](adr/0003-variantes-de-producto.md) y [paquetes de tienda](database/store-packages.md#movimientos-de-inventario)).
 - **Título de la prueba de integración** menciona «rewrite», pero el proxy es un Route Handler (no `rewrites` de Next).
 - **Migraciones**: hay 5 (`foundation`, `simulated_commerce`, `branding_and_media`, `variants_and_platform_control`, `rbac_team_memberships`).
 - **Idioma**: la UI está en español; el plan pedía diseño inicial en inglés con soporte de español. No hay capa de i18n.
