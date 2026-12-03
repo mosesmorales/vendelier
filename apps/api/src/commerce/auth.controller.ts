@@ -1,8 +1,9 @@
 import type { ServerResponse } from "node:http";
-import { Body, Controller, Get, Header, Headers, HttpCode, HttpStatus, Post, Res } from "@nestjs/common";
+import { Body, Controller, Get, Header, Headers, HttpCode, HttpStatus, Post, Res, UseGuards } from "@nestjs/common";
 import { ApiCookieAuth, ApiTags } from "@nestjs/swagger";
 import { AuthService } from "./auth.service.js";
 import { LoginDto, RegisterDto } from "./dto.js";
+import { RateLimit, RateLimitGuard } from "./rate-limit.js";
 import { clearSessionCookie } from "./security.js";
 
 @ApiTags("Authentication")
@@ -18,6 +19,8 @@ export class AuthController {
   }
 
   @Post("login")
+  @UseGuards(RateLimitGuard)
+  @RateLimit("login")
   @HttpCode(HttpStatus.OK)
   async login(@Body() input: LoginDto, @Res({ passthrough: true }) response: ServerResponse) {
     const { body, cookie } = await this.auth.login(input);

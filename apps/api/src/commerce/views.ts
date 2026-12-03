@@ -22,6 +22,7 @@ interface ProductVariantRecord {
 
 interface ProductRecord {
   id: string;
+  handle: string;
   name: string;
   description: string;
   sku: string;
@@ -68,6 +69,7 @@ export function tenantView({ slug, name, publishedAt }: TenantRecord) {
 
 export function productView({
   id,
+  handle,
   name,
   description,
   sku,
@@ -79,6 +81,7 @@ export function productView({
 }: ProductRecord) {
   return {
     id,
+    handle,
     name,
     description,
     sku,
@@ -132,4 +135,15 @@ export function orderView({
       priceCents,
     })),
   };
+}
+
+interface CollectionRecord {
+  handle: string;
+  title: string;
+  description: string;
+  imageId: string | null;
+}
+
+export function collectionView({ handle, title, description, imageId }: CollectionRecord) {
+  return { handle, title, description, imageId };
 }

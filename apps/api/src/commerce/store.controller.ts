@@ -13,20 +13,23 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   Res,
+  UseGuards,
 } from "@nestjs/common";
 import { ApiProduces, ApiTags } from "@nestjs/swagger";
-import { ThemeScope, findPublishedTenant, withTenant } from "@vendelier/database";
+import { ThemeScope, findPublishedTenant, setStockContext, withTenant } from "@vendelier/database";
 import { defaultThemeConfig } from "@vendelier/theme-engine";
 import { MediaStorageService } from "../media/media-storage.service.js";
 import { normalizeAppearance, publishedAppearance } from "./appearance.js";
 import { renderTenantPage, respondWithAtelier } from "./atelier-response.js";
 import { hasDatabaseError } from "./database-errors.js";
 import { DatabaseService } from "./database.service.js";
-import { CheckoutDto, MAX_DATABASE_INT, isTenantSlug } from "./dto.js";
+import { CheckoutDto, CollectionPageQueryDto, MAX_DATABASE_INT, isHandle, isTenantSlug } from "./dto.js";
 import { webpFile } from "./media-access.js";
+import { RateLimit, RateLimitGuard } from "./rate-limit.js";
 import { publishedThemeConfig } from "./theme-revisions.js";
-import { orderView, productInclude, productView, tenantView } from "./views.js";
+import { collectionView, orderView, productInclude, productView, tenantView } from "./views.js";
 
 @ApiTags("Storefront")
 @Controller("store")
@@ -45,6 +48,88 @@ export class StoreController {
       });
       const theme = await publishedAppearance(tx, tenant.id, ThemeScope.STOREFRONT, tenant.name);
       return { tenant: tenantView(tenant), products: products.map(productView), theme };
+    });
+  }
+
+  @Get(":slug/products/:handle")
+  @Header("Cache-Control", "no-store")
+  async product(@Param("slug") slug: string, @Param("handle") handle: string) {
+    const tenant = await this.requirePublishedTenant(slug);
+    return withTenant(this.database.connection, tenant.id, async (tx) => {
+      const product = isHandle(handle)
+        ? await tx.product.findUnique({
+          where: { tenantId_handle: { tenantId: tenant.id, handle } },
+          include: productInclude,
+        })
+        : null;
+      if (!product) {
+        throw new NotFoundException("Product not found.");
+      }
+      const theme = await publishedAppearance(tx, tenant.id, ThemeScope.STOREFRONT, tenant.name);
+      return { tenant: tenantView(tenant), product: productView(product), theme };
+    });
+  }
+
+  @Get(":slug/collections")
+  @Header("Cache-Control", "no-store")
+  async collections(@Param("slug") slug: string) {
+    const tenant = await this.requirePublishedTenant(slug);
+    return withTenant(this.database.connection, tenant.id, async (tx) => {
+      const collections = await tx.collection.findMany({
+        where: { tenantId: tenant.id },
+        orderBy: [{ position: "asc" }, { title: "asc" }, { id: "asc" }],
+        include: { _count: { select: { products: true } } },
+      });
+      const theme = await publishedAppearance(tx, tenant.id, ThemeScope.STOREFRONT, tenant.name);
+      return {
+        tenant: tenantView(tenant),
+        theme,
+        collections: collections.map((collection) => ({
+          ...collectionView(collection),
+          productCount: collection._count.products,
+        })),
+      };
+    });
+  }
+
+  @Get(":slug/collections/:handle")
+  @Header("Cache-Control", "no-store")
+  async collection(
+    @Param("slug") slug: string,
+    @Param("handle") handle: string,
+    @Query() query: CollectionPageQueryDto,
+  ) {
+    const tenant = await this.requirePublishedTenant(slug);
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 24;
+    return withTenant(this.database.connection, tenant.id, async (tx) => {
+      const collection = isHandle(handle)
+        ? await tx.collection.findUnique({ where: { tenantId_handle: { tenantId: tenant.id, handle } } })
+        : null;
+      if (!collection) {
+        throw new NotFoundException("Collection not found.");
+      }
+      const where = { tenantId: tenant.id, collectionId: collection.id };
+      const [total, members, theme] = await Promise.all([
+        tx.collectionProduct.count({ where }),
+        tx.collectionProduct.findMany({
+          where,
+          orderBy: [{ position: "asc" }, { product: { name: "asc" } }, { productId: "asc" }],
+          skip: (page - 1) * pageSize,
+          take: pageSize,
+          include: { product: { include: productInclude } },
+        }),
+        publishedAppearance(tx, tenant.id, ThemeScope.STOREFRONT, tenant.name),
+      ]);
+      return {
+        tenant: tenantView(tenant),
+        theme,
+        collection: collectionView(collection),
+        products: members.map(({ product }) => productView(product)),
+        page,
+        pageSize,
+        total,
+      };
     });
   }
 
@@ -80,6 +165,10 @@ export class StoreController {
       if (theme?.logoId === imageId || theme?.bannerId === imageId) {
         return true;
       }
+      const collection = await tx.collection.findFirst({ where: { tenantId, imageId }, select: { id: true } });
+      if (collection) {
+        return true;
+      }
       // Images picked in the published theme revision (hero images, etc.).
       const picked = await tx.storeTheme.findFirst({
         where: { tenantId, publishedRevision: { is: { mediaIds: { has: imageId } } } },
@@ -94,6 +183,8 @@ export class StoreController {
   }
 
   @Post(":slug/checkout")
+  @UseGuards(RateLimitGuard)
+  @RateLimit("checkout")
   async checkout(@Param("slug") slug: string, @Body() input: CheckoutDto) {
     const { id: tenantId } = await this.requirePublishedTenant(slug);
     if (input.payment === "declined") {
@@ -137,6 +228,10 @@ export class StoreController {
         }
         return orderView(existing);
       }
+
+      // Stock movements written by the database triggers point at this order (the FK is deferred).
+      const orderId = randomUUID();
+      await setStockContext(tx, { reason: "sale", orderId });
 
       const items: Array<{
         productId: string;
@@ -211,6 +306,7 @@ export class StoreController {
 
       const order = await tx.order.create({
         data: {
+          id: orderId,
           tenantId,
           number: `VD-${randomUUID().replaceAll("-", "").slice(0, 16).toUpperCase()}`,
           checkoutKey: input.checkoutKey,

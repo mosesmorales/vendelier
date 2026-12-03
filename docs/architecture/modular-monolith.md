@@ -36,6 +36,10 @@ flowchart LR
 | `API_CORS_ORIGINS` | Backend | Lista separada por comas de orígenes permitidos por CORS. |
 | `VENDELIER_ORIGIN` | Backend | Origen HTTP(S) público del frontend (ej. `https://vendelier.example.com`). Se usa para validar el encabezado `Origin` en escrituras. |
 | `SESSION_COOKIE_SECURE` | Backend | Usa `true` con HTTPS para que la cookie de sesión se envíe solo por conexiones seguras. |
+| `API_TRUST_PROXY` | Backend | Usa `true` cuando la API está detrás de un proxy de confianza (el de Next.js, un balanceador). El límite de peticiones toma entonces la última dirección de `X-Forwarded-For` en lugar de la del socket. No lo actives si la API está expuesta directamente. Next.js solo rellena ese encabezado cuando falta, así que en despliegue el proxy de borde debe sobrescribirlo. |
+| `RATE_LIMIT_LOGIN_MAX`, `RATE_LIMIT_LOGIN_CLIENT_MAX`, `RATE_LIMIT_LOGIN_WINDOW_SECONDS` | Backend | Intentos de `POST /api/auth/login` por cuenta, sin importar el cliente (10), por cliente (50) y ventana en segundos (900). |
+| `RATE_LIMIT_CHECKOUT_MAX`, `RATE_LIMIT_CHECKOUT_CLIENT_MAX`, `RATE_LIMIT_CHECKOUT_WINDOW_SECONDS` | Backend | Intentos de `POST /api/store/<slug>/checkout` por tienda y cliente (20), por cliente (60) y ventana en segundos (600). |
+| `RATE_LIMIT_DISABLED` | Backend | `true` desactiva el límite (solo para pruebas de carga locales). |
 | `DATABASE_URL`, `SESSION_SECRET`, `DEMO_ADMIN_TOKEN`, `MEDIA_*` | Backend | Conexión del rol de aplicación, secretos y almacenamiento multimedia. Consulta `.env.example`. |
 | `VENDELIER_DEMO_ASSETS` | Seed | Carpeta externa con fotos reales por tienda (`<carpeta>/<slug>/` y `credits.json`). Por defecto `../vendelier-fotos-demo`. Ver [paquetes de tienda](../database/store-packages.md#3-fotos-reales). |
 
