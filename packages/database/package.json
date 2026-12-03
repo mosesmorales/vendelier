@@ -7,6 +7,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./store-package": {
+      "types": "./dist/store-package.d.ts",
+      "default": "./dist/store-package.js"
     }
   },
   "scripts": {
@@ -17,6 +21,8 @@
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
     "db:seed": "prisma db seed",
+    "demo-stores:check": "node --import tsx prisma/check-demo-stores.ts",
+    "test": "node --import tsx --test prisma/store-package.test.ts",
     "db:test": "node --env-file-if-exists=../../.env --import tsx --test prisma/tenant-isolation.test.ts prisma/catalog-and-platform.test.ts prisma/theme-revisions.test.ts"
   },
   "dependencies": {

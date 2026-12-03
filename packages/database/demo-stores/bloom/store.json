@@ -1,0 +1,110 @@
+{
+  "$schema": "../store.schema.json",
+  "schemaVersion": 1,
+  "store": {
+    "slug": "bloom",
+    "name": "Bloom",
+    "tagline": "Flores y plantas de temporada",
+    "ownerEmail": "owner@bloom.mx",
+    "colors": { "accent": "#2F5D3A", "surface": "#F5F4EA" }
+  },
+  "theme": {
+    "id": "atelier",
+    "version": "1.0.0",
+    "config": {
+      "settings": { "bodyFont": "humanist", "headingFont": "humanist", "cornerStyle": "rounded" },
+      "templates": {
+        "index": {
+          "sections": {
+            "featured_01": {
+              "type": "featured-products",
+              "settings": { "title": "De temporada", "limit": 12, "columns": "2", "showDescription": true }
+            },
+            "hero_01": {
+              "type": "hero",
+              "settings": {
+                "title": "Bloom",
+                "subtitle": "Flores y plantas de temporada",
+                "buttonText": "Ver el catálogo",
+                "buttonUrl": "/tiendas/bloom",
+                "alignment": "left"
+              }
+            }
+          },
+          "order": ["featured_01", "hero_01"]
+        }
+      }
+    }
+  },
+  "collections": [
+    {
+      "handle": "flores",
+      "title": "Flores",
+      "description": "Ramos frescos armados el mismo día.",
+      "products": ["BL-RAMO-01"]
+    },
+    {
+      "handle": "plantas-y-cuidado",
+      "title": "Plantas y cuidado",
+      "description": "Macetas y herramientas para que tus plantas crezcan sanas.",
+      "products": ["BL-POT-02", "BL-KIT-03"]
+    }
+  ],
+  "products": [
+    {
+      "sku": "BL-RAMO-01",
+      "handle": "ramo-temporada-silvestre",
+      "name": "Ramo Temporada Silvestre",
+      "description": "Selección fresca de flores de temporada envueltas en papel kraft.",
+      "priceCents": 89000,
+      "options": [{ "name": "Tamaño", "values": ["Chico", "Mediano", "Grande"] }],
+      "variants": [
+        { "title": "Chico", "sku": "BL-RAMO-S", "priceCents": 69000, "stock": 6, "selectedOptions": { "Tamaño": "Chico" } },
+        { "title": "Mediano", "sku": "BL-RAMO-M", "priceCents": 89000, "stock": 6, "selectedOptions": { "Tamaño": "Mediano" } },
+        { "title": "Grande", "sku": "BL-RAMO-L", "priceCents": 119000, "stock": 3, "selectedOptions": { "Tamaño": "Grande" } }
+      ]
+    },
+    {
+      "sku": "BL-POT-02",
+      "handle": "maceta-ceramica-mate",
+      "name": "Maceta Cerámica Mate",
+      "description": "Incluye plato drenante y sustrato preparado.",
+      "priceCents": 45000,
+      "options": [{ "name": "Diámetro", "values": ["14 cm", "20 cm"] }],
+      "variants": [
+        { "title": "14 cm", "sku": "BL-POT-14", "priceCents": 45000, "stock": 9, "selectedOptions": { "Diámetro": "14 cm" } },
+        { "title": "20 cm", "sku": "BL-POT-20", "priceCents": 62000, "stock": 5, "selectedOptions": { "Diámetro": "20 cm" } }
+      ]
+    },
+    {
+      "sku": "BL-KIT-03",
+      "handle": "kit-cuidado-de-plantas",
+      "name": "Kit Cuidado de Plantas",
+      "description": "Rociador de latón, tijeras de poda y fertilizante orgánico líquido de 250 ml.",
+      "priceCents": 38000,
+      "stock": 30
+    }
+  ],
+  "orders": [
+    {
+      "suffix": "1001", "status": "fulfilled", "daysAgo": 25,
+      "customer": { "name": "Sofía Ramírez", "email": "sofia@ejemplo.mx", "address": "Av. Reforma 220, CDMX" },
+      "items": [{ "sku": "BL-RAMO-M", "quantity": 1 }, { "sku": "BL-KIT-03", "quantity": 1 }]
+    },
+    {
+      "suffix": "1002", "status": "pending", "daysAgo": 1,
+      "customer": { "name": "Diego Morales", "email": "diego@ejemplo.mx", "address": "Calle Morelos 45, Guadalajara" },
+      "items": [{ "sku": "BL-POT-20", "quantity": 2 }]
+    },
+    {
+      "suffix": "1003", "status": "fulfilled", "daysAgo": 7,
+      "customer": { "name": "Valeria Núñez", "email": "valeria@ejemplo.mx", "address": "Calle 5 de Mayo 118, Puebla" },
+      "items": [{ "sku": "BL-RAMO-L", "quantity": 1 }]
+    },
+    {
+      "suffix": "1004", "status": "pending", "daysAgo": 0,
+      "customer": { "name": "Mateo Herrera", "email": "mateo@ejemplo.mx", "address": "Blvd. Díaz Ordaz 902, Monterrey" },
+      "items": [{ "sku": "BL-RAMO-S", "quantity": 1 }, { "sku": "BL-POT-14", "quantity": 1 }]
+    }
+  ]
+}
