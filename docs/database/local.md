@@ -6,7 +6,7 @@ Si ya tienes PostgreSQL 17 instalado en Windows y el servicio del sistema utiliz
 .\infrastructure\scripts\start-demo-db.ps1
 ```
 
-Puedes pasar `-PostgresBin` si `pg_ctl.exe`, `initdb.exe` y `psql.exe` están en otra carpeta. Luego ejecuta los comandos de Prisma de abajo.
+Puedes pasar `-PostgresBin` si `pg_ctl.exe`, `initdb.exe` y `psql.exe` están en otra carpeta. Si el repositorio vive en una carpeta sincronizada (OneDrive, Dropbox), guarda los datos fuera de ella con `-DataPath` o con la variable de usuario `VENDELIER_PG_DATA`, por ejemplo `$env:LOCALAPPDATA\Vendelier\postgres`; el registro `postgres.log` queda junto a esa carpeta. Luego ejecuta los comandos de Prisma de abajo.
 
 ## Docker Compose
 
