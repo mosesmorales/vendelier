@@ -1,17 +1,8 @@
 import { expect, test } from "@playwright/test";
-
-// Demo seed accounts (packages/database seed), never real credentials.
-const email = process.env.E2E_STUDIO_EMAIL ?? "owner@bloom.mx";
-const password = process.env.E2E_STUDIO_PASSWORD ?? "VendelierDemo2026!";
+import { loginToStudio } from "./helpers";
 
 test("login en Studio → #tema → publicar tema", async ({ page }) => {
-  await page.goto("/?mode=login");
-  const access = page.locator("#acceso");
-  await expect(access.getByRole("heading", { name: "Entra a Studio" })).toBeVisible();
-  await access.getByLabel("Correo electrónico").fill(email);
-  await access.getByLabel("Contraseña").fill(password);
-  await access.getByRole("button", { name: "Iniciar sesión en Studio" }).click();
-  await page.waitForURL(/\/studio/);
+  await loginToStudio(page);
 
   await page.goto("/studio#tema");
   const editor = page.getByRole("region", { name: "Editor de tema y secciones" });

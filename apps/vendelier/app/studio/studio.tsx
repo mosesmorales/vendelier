@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { AppearanceEditor } from "./appearance-editor";
+import { CatalogImport } from "./catalog-import";
 import { OverviewPanel } from "./overview-panel";
 import { ProductEditor } from "./product-editor";
 import { TeamPanel } from "./team-panel";
@@ -80,6 +81,16 @@ export function Studio() {
       reportError(cause, "No pudimos actualizar la tienda.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function catalogImported(message: string) {
+    setCatalogNotice(message);
+    setEditing(undefined);
+    try {
+      setOverview(await api.studio());
+    } catch (cause) {
+      reportError(cause, "Se importó el catálogo, pero no pudimos recargar la lista de productos.");
     }
   }
 
@@ -325,14 +336,17 @@ export function Studio() {
                   </table>
                 )}
               </section>
-              <ProductEditor
-                key={editing?.id ?? "new"}
-                product={editing}
-                disabled={busy}
-                onSave={saveProduct}
-                onDelete={removeProduct}
-                onCancel={() => setEditing(undefined)}
-              />
+              <div className="grid min-w-0 gap-4">
+                <ProductEditor
+                  key={editing?.id ?? "new"}
+                  product={editing}
+                  disabled={busy}
+                  onSave={saveProduct}
+                  onDelete={removeProduct}
+                  onCancel={() => setEditing(undefined)}
+                />
+                <CatalogImport disabled={busy} onImported={catalogImported} />
+              </div>
             </div>
           </div>
 
