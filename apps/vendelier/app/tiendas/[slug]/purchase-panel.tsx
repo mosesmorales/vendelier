@@ -2,7 +2,8 @@
 
 import { storeMediaUrl, type Order, type Product, type ProductVariant } from "@vendelier/api-client";
 import { actionClass, fieldClass, formatMoney, MediaImage, Notice, secondaryClass } from "@vendelier/ui";
-import { Check, ChevronDown, Minus, Plus, ShoppingBag } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, Minus, Plus, ShoppingBag } from "lucide-react";
+import Link from "next/link";
 import { useLayoutEffect, useRef, useState } from "react";
 import { ProductPhoto } from "./catalogue";
 import { CheckoutForm } from "./checkout-form";
@@ -17,6 +18,8 @@ export function ProductDetail({
   maxQuantity,
   disabled,
   onAdd,
+  pageHref,
+  headingLevel = 2,
 }: {
   slug: string;
   product: Product;
@@ -25,7 +28,12 @@ export function ProductDetail({
   maxQuantity: number;
   disabled: boolean;
   onAdd: (quantity: number, fromPointer: boolean) => void;
+  /** Link to the product's own page (shown in the storefront side panel). */
+  pageHref?: string;
+  /** 1 on the product page, where the product name is the page title. */
+  headingLevel?: 1 | 2;
 }) {
+  const Heading = headingLevel === 1 ? "h1" : "h2";
   const [requested, setRequested] = useState(1);
   const effectivePrice = selectedVariant ? selectedVariant.priceCents : product.priceCents;
   const effectiveStock = selectedVariant ? selectedVariant.stock : product.stock;
@@ -37,7 +45,7 @@ export function ProductDetail({
     <div className="grid gap-4" aria-labelledby="detail-title">
       <ProductPhoto slug={slug} product={product} detail />
       <div>
-        <h2 id="detail-title" className="text-[1.35rem] leading-tight font-semibold wrap-anywhere tracking-tight">{product.name}</h2>
+        <Heading id="detail-title" className="text-[1.35rem] leading-tight font-semibold wrap-anywhere tracking-tight">{product.name}</Heading>
         <p className="mt-1.5 text-base font-semibold tabular-nums">{formatMoney(effectivePrice)}</p>
         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
           <span>{effectiveStock > 0 ? "Disponible" : "Agotado"}</span>
@@ -94,6 +102,12 @@ export function ProductDetail({
           </summary>
           <p className="mt-2 leading-relaxed wrap-anywhere text-muted">{product.description}</p>
         </details>
+      )}
+
+      {pageHref && (
+        <Link href={pageHref} className="inline-flex min-h-10 items-center gap-1 justify-self-start rounded-sm text-sm font-semibold underline-offset-4 hover:underline">
+          Ver página del producto <ArrowUpRight aria-hidden="true" size={14} />
+        </Link>
       )}
     </div>
   );

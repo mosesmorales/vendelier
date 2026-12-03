@@ -28,6 +28,7 @@ pnpm lint; pnpm typecheck; pnpm test; pnpm build       # antes de cada PR
 pnpm test:integration                                  # arranca ambas apps y prueba el proxy
 pnpm --filter @vendelier/database db:test              # aislamiento RLS (requiere PostgreSQL)
 $env:API_FLOW_TEST=1; pnpm --filter @vendelier/api test  # flujo de comercio contra PostgreSQL
+pnpm test:e2e                                          # Playwright: tienda→checkout y Studio→publicar tema (usa Edge en Windows; reutiliza pnpm dev)
 ```
 
 Requisitos: Node 24.21.0, pnpm 10.28.0, PostgreSQL 17. `SESSION_SECRET` y `DEMO_ADMIN_TOKEN` deben ser distintos y de al menos 32 caracteres. `localhost` y `127.0.0.1` (puertos 3000 a 3003) ya son orígenes permitidos por defecto; `VENDELIER_ORIGIN` solo hace falta con otro origen público o en despliegue. Cuentas demo: `owner@urbankicks.mx`, `owner@casastudio.mx`, `owner@bloom.mx` (`VendelierDemo2026!`).
@@ -51,7 +52,7 @@ Requisitos: Node 24.21.0, pnpm 10.28.0, PostgreSQL 17. `SESSION_SECRET` y `DEMO_
 | Esquema de BD | `packages/database/prisma/schema.prisma` + migración nueva + `seed.ts` + `docs/database/local.md` |
 | Datos demo / formato de catálogo | `packages/database/demo-stores/<slug>/store.json`, validador `packages/database/src/store-package.ts`, `docs/database/store-packages.md` |
 | Pantalla de Studio | `apps/vendelier/app/studio/*` (estado por hash `#resumen`, `#apariencia`, `#equipo`…) |
-| Tienda pública | `apps/vendelier/app/tiendas/[slug]/*` (carrito en `localStorage` por slug) |
+| Tienda pública | `apps/vendelier/app/tiendas/[slug]/*` (carrito en `localStorage` por slug; producto en `p/[handle]`, colección paginada en `c/[handle]?page=N`) |
 | Tema Atelier | `themes/atelier/**` y `packages/theme-engine/src/index.ts` |
 | Variables de entorno | `.env.example` y tabla en `docs/architecture/modular-monolith.md` |
 

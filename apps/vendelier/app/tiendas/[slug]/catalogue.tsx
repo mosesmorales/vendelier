@@ -4,6 +4,7 @@ import { storeMediaUrl, type Product } from "@vendelier/api-client";
 import { formatMoney, MediaImage } from "@vendelier/ui";
 import { ChevronDown, ImageOff, Plus, RotateCw } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { useState, type MouseEvent } from "react";
 
 type Availability = "all" | "available" | "sold-out";
@@ -197,27 +198,34 @@ export function ProductPhoto({ slug, product, detail = false }: { slug: string; 
   );
 }
 
-export function ProductCard({ slug, product, selected, disabled, onSelect, onAdd }: {
+export function ProductCard({ slug, product, selected = false, disabled, href, onSelect, onAdd }: {
   slug: string;
   product: Product;
-  selected: boolean;
+  selected?: boolean;
   disabled: boolean;
-  onSelect: () => void;
+  /** When set, the name links to this URL (product page) instead of selecting the card. */
+  href?: string;
+  onSelect?: () => void;
   onAdd: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
+  const nameClass = `cursor-pointer rounded-xs text-left underline-offset-4 before:absolute before:inset-0 before:rounded-panel hover:underline ${selected ? "underline decoration-accent decoration-2" : ""}`;
   return (
     <li className="relative flex min-w-0 flex-col pb-1">
       <ProductPhoto slug={slug} product={product} />
       <h3 className="mt-2.5 break-words text-sm leading-snug font-semibold sm:text-base">
-        <button
-          type="button"
-          aria-label={`Ver detalle de ${product.name}`}
-          aria-pressed={selected}
-          className={`cursor-pointer rounded-xs text-left underline-offset-4 before:absolute before:inset-0 before:rounded-panel hover:underline ${selected ? "underline decoration-accent decoration-2" : ""}`}
-          onClick={onSelect}
-        >
-          {product.name}
-        </button>
+        {href ? (
+          <Link href={href} className={nameClass}>{product.name}</Link>
+        ) : (
+          <button
+            type="button"
+            aria-label={`Ver detalle de ${product.name}`}
+            aria-pressed={selected}
+            className={nameClass}
+            onClick={onSelect}
+          >
+            {product.name}
+          </button>
+        )}
       </h3>
       <div className="mt-auto flex min-h-11 flex-wrap items-center justify-between gap-x-1.5 gap-y-0">
         <span className="text-sm font-medium text-muted tabular-nums">{formatMoney(product.priceCents)}</span>
