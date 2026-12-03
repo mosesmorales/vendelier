@@ -47,34 +47,51 @@ enum OrderStatus {
   @@map("order_status")
 }
 
+/// Why a stock level changed. Set per transaction with `withStockContext` (default: initial on insert, adjustment on update).
+enum StockMovementReason {
+  INITIAL    @map("initial")
+  SALE       @map("sale")
+  RETURN     @map("return")
+  RESTOCK    @map("restock")
+  ADJUSTMENT @map("adjustment")
+  DAMAGE     @map("damage")
+  IMPORT     @map("import")
+
+  @@map("stock_movement_reason")
+}
+
 model Tenant {
-  id             String                @id @default(uuid()) @db.Uuid
-  slug           String                @unique
-  name           String
-  status         TenantStatus          @default(ACTIVE)
-  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
-  publishedAt    DateTime?             @map("published_at") @db.Timestamptz(3)
-  memberships    Membership[]
-  themes         TenantThemeSettings[]
-  storeTheme     StoreTheme?
-  themeRevisions ThemeRevision[]
-  products       Product[]
-  productOptions ProductOption[]
-  optionValues   ProductOptionValue[]
-  variants       ProductVariant[]
-  orders         Order[]
-  mediaAssets    MediaAsset[]
-  auditLogs      PlatformAuditLog[]
+  id              String                @id @default(uuid()) @db.Uuid
+  slug            String                @unique
+  name            String
+  status          TenantStatus          @default(ACTIVE)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  publishedAt     DateTime?             @map("published_at") @db.Timestamptz(3)
+  memberships     Membership[]
+  themes          TenantThemeSettings[]
+  storeTheme      StoreTheme?
+  themeRevisions  ThemeRevision[]
+  products        Product[]
+  productOptions  ProductOption[]
+  optionValues    ProductOptionValue[]
+  variants        ProductVariant[]
+  orders          Order[]
+  mediaAssets     MediaAsset[]
+  auditLogs       PlatformAuditLog[]
+  collections     Collection[]
+  collectionLinks CollectionProduct[]
+  stockMovements  StockMovement[]
 
   @@map("tenants")
 }
 
 model User {
-  id           String       @id @default(uuid()) @db.Uuid
-  email        String       @unique
-  passwordHash String       @map("password_hash")
-  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  memberships  Membership[]
+  id             String          @id @default(uuid()) @db.Uuid
+  email          String          @unique
+  passwordHash   String          @map("password_hash")
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  memberships    Membership[]
+  stockMovements StockMovement[]
 
   @@map("users")
 }
@@ -168,24 +185,95 @@ model ThemeRevision {
 }
 
 model Product {
-  id          String           @id @default(uuid()) @db.Uuid
-  tenantId    String           @map("tenant_id") @db.Uuid
-  name        String
-  description String
-  sku         String
-  priceCents  Int              @map("price_cents")
-  stock       Int
-  imageId     String?          @map("image_id") @db.Uuid
-  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  image       MediaAsset?      @relation(fields: [tenantId, imageId], references: [tenantId, id], onDelete: Restrict)
-  options     ProductOption[]
-  variants    ProductVariant[]
-  orderItems  OrderItem[]
+  id             String              @id @default(uuid()) @db.Uuid
+  tenantId       String              @map("tenant_id") @db.Uuid
+  name           String
+  /// URL slug, unique per tenant (^[a-z0-9]+(-[a-z0-9]+)*$, max 120). Left empty, a trigger derives it from the name.
+  handle         String              @default("")
+  description    String
+  sku            String
+  priceCents     Int                 @map("price_cents")
+  /// With variants, the database keeps it equal to the sum of the variants' stock at commit.
+  stock          Int
+  imageId        String?             @map("image_id") @db.Uuid
+  tenant         Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  image          MediaAsset?         @relation(fields: [tenantId, imageId], references: [tenantId, id], onDelete: Restrict)
+  options        ProductOption[]
+  variants       ProductVariant[]
+  orderItems     OrderItem[]
+  collections    CollectionProduct[]
+  stockMovements StockMovement[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, sku])
+  @@unique([tenantId, handle])
   @@index([tenantId, imageId])
   @@map("products")
+}
+
+/// Manual grouping of products (categories and collections are the same concept).
+model Collection {
+  id          String              @id @default(uuid()) @db.Uuid
+  tenantId    String              @map("tenant_id") @db.Uuid
+  handle      String
+  title       String
+  description String              @default("")
+  position    Int                 @default(0)
+  imageId     String?             @map("image_id") @db.Uuid
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  image       MediaAsset?         @relation(fields: [tenantId, imageId], references: [tenantId, id], onDelete: Restrict)
+  products    CollectionProduct[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, handle])
+  @@index([tenantId, position])
+  @@index([tenantId, imageId])
+  @@map("collections")
+}
+
+model CollectionProduct {
+  tenantId     String     @map("tenant_id") @db.Uuid
+  collectionId String     @map("collection_id") @db.Uuid
+  productId    String     @map("product_id") @db.Uuid
+  position     Int        @default(0)
+  tenant       Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  collection   Collection @relation(fields: [tenantId, collectionId], references: [tenantId, id], onDelete: Cascade)
+  product      Product    @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([tenantId, collectionId, productId])
+  @@index([tenantId, collectionId, position])
+  @@index([tenantId, productId])
+  @@map("collection_products")
+}
+
+/// Append-only stock ledger. Rows are written by database triggers whenever a stock level changes.
+model StockMovement {
+  id           String              @id @default(uuid()) @db.Uuid
+  tenantId     String              @map("tenant_id") @db.Uuid
+  productId    String              @map("product_id") @db.Uuid
+  /// Null for products without variants.
+  variantId    String?             @map("variant_id") @db.Uuid
+  delta        Int
+  balanceAfter Int                 @map("balance_after")
+  reason       StockMovementReason
+  note         String?
+  orderId      String?             @map("order_id") @db.Uuid
+  actorId      String?             @map("actor_id") @db.Uuid
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  product      Product             @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Cascade)
+  variant      ProductVariant?     @relation(fields: [tenantId, productId, variantId], references: [tenantId, productId, id], onDelete: Cascade)
+  order        Order?              @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Restrict)
+  actor        User?               @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, productId, createdAt])
+  @@index([tenantId, productId, variantId, createdAt])
+  @@index([tenantId, orderId])
+  @@index([actorId])
+  @@map("stock_movements")
 }
 
 model ProductOption {
@@ -220,17 +308,18 @@ model ProductOptionValue {
 }
 
 model ProductVariant {
-  id              String      @id @default(uuid()) @db.Uuid
-  tenantId        String      @map("tenant_id") @db.Uuid
-  productId       String      @map("product_id") @db.Uuid
+  id              String          @id @default(uuid()) @db.Uuid
+  tenantId        String          @map("tenant_id") @db.Uuid
+  productId       String          @map("product_id") @db.Uuid
   title           String
   sku             String
-  priceCents      Int         @map("price_cents")
+  priceCents      Int             @map("price_cents")
   stock           Int
-  selectedOptions Json        @default("{}") @map("selected_options")
-  tenant          Tenant      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  product         Product     @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Cascade)
+  selectedOptions Json            @default("{}") @map("selected_options")
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  product         Product         @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Cascade)
   orderItems      OrderItem[]
+  stockMovements  StockMovement[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, productId, id])
@@ -241,30 +330,32 @@ model ProductVariant {
 }
 
 model MediaAsset {
-  id         String    @id @default(uuid()) @db.Uuid
-  tenantId   String    @map("tenant_id") @db.Uuid
-  byteLength Int       @map("byte_length")
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  products   Product[]
+  id          String       @id @default(uuid()) @db.Uuid
+  tenantId    String       @map("tenant_id") @db.Uuid
+  byteLength  Int          @map("byte_length")
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  products    Product[]
+  collections Collection[]
 
   @@unique([tenantId, id])
   @@map("media_assets")
 }
 
 model Order {
-  id              String      @id @default(uuid()) @db.Uuid
-  tenantId        String      @map("tenant_id") @db.Uuid
+  id              String          @id @default(uuid()) @db.Uuid
+  tenantId        String          @map("tenant_id") @db.Uuid
   number          String
-  checkoutKey     String      @map("checkout_key") @db.Uuid
-  customerName    String      @map("customer_name")
-  customerEmail   String      @map("customer_email")
-  customerAddress String      @map("customer_address")
-  totalCents      Int         @map("total_cents")
-  status          OrderStatus @default(PENDING)
-  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  tenant          Tenant      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  checkoutKey     String          @map("checkout_key") @db.Uuid
+  customerName    String          @map("customer_name")
+  customerEmail   String          @map("customer_email")
+  customerAddress String          @map("customer_address")
+  totalCents      Int             @map("total_cents")
+  status          OrderStatus     @default(PENDING)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   items           OrderItem[]
+  stockMovements  StockMovement[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, number])
