@@ -1,209 +1,103 @@
 /**
- * Catalog import: parsing (JSON or CSV), server-side validation and the create/update/skip plan.
+ * Catalog import: reading JSON or CSV into the shared catalogue payload, validating it with the same rules as
+ * `store.json` (`@vendelier/database/store-package`) and planning create/update/skip against the store.
  * Everything here is pure so it can be tested without PostgreSQL; the controller applies the plan.
+ * Messages are in Spanish because Studio shows them to merchants as they are.
  */
+import {
+  type StoreCollection,
+  type StoreProduct,
+  HANDLE_PATTERN,
+  LIMITS,
+  MAX_DATABASE_INT,
+  parseCatalogPayload,
+} from "@vendelier/database/store-package";
 
-export const MAX_IMPORT_PRODUCTS = 1000;
 export const MAX_IMPORT_CONTENT_BYTES = 1024 * 1024;
-const MAX_INT = 2_147_483_647;
-const HANDLE_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export interface ImportError {
+  /** 1-based product position (JSON) or file line (CSV, header = 1). 0 = the whole file or a collection. */
   row: number;
   field?: string;
   message: string;
 }
 
-export interface ImportOption {
-  name: string;
-  values: string[];
-}
-
-export interface ImportVariant {
-  title: string;
-  sku: string;
-  priceCents: number;
-  stock: number;
-  selectedOptions: Record<string, string>;
-}
-
-export interface ImportProduct {
-  /** 1-based: position in `products[]` (JSON) or the line where the product starts (CSV). */
+export interface ImportProduct extends StoreProduct {
   row: number;
-  name: string;
-  description: string;
-  sku: string;
-  priceCents: number;
-  stock: number;
-  handle?: string;
-  collections?: string[];
-  options: ImportOption[];
-  variants: ImportVariant[];
+  /** false when the file left the handle out: new products get one derived by the database, existing keep theirs. */
+  handleProvided: boolean;
+}
+
+export interface ImportCollection {
+  handle: string;
+  /** null = keep the current title (or derive one from the handle for a new collection). */
+  title: string | null;
+  description: string | null;
+  /** Product SKUs in display order. */
+  products: string[];
+  /** replace: the list is the whole collection (JSON). append: add the products to it (CSV). */
+  mode: "replace" | "append";
+}
+
+export interface ImportCatalog {
+  products: ImportProduct[];
+  collections: ImportCollection[];
 }
 
 export interface ParsedCatalog {
-  products: ImportProduct[];
+  catalog: ImportCatalog | null;
   errors: ImportError[];
-}
-
-class RowErrors {
-  constructor(readonly row: number, readonly errors: ImportError[], private readonly prefix = "") {}
-
-  add(field: string | undefined, message: string) {
-    const path = field === undefined ? (this.prefix || undefined) : `${this.prefix}${field}`;
-    this.errors.push({ row: this.row, ...(path ? { field: path } : {}), message });
-  }
-
-  nested(prefix: string) {
-    return new RowErrors(this.row, this.errors, `${this.prefix}${prefix}`);
-  }
 }
 
 // ---------------------------------------------------------------------------------------------- JSON
 
-/** Accepts a store package (`{ products: [...] }`, other keys are ignored) or a bare array of products. */
+/**
+ * Accepts the import payload `{ products, collections? }`, a whole `store.json` (only its catalogue is used)
+ * or a bare array of products. Product `image` file names are accepted but ignored: images are uploaded apart.
+ */
 export function parseJsonCatalog(content: string): ParsedCatalog {
   let data: unknown;
   try {
     data = JSON.parse(stripBom(content));
   } catch (error) {
-    return { products: [], errors: [{ row: 0, message: `The file is not valid JSON: ${(error as Error).message}` }] };
+    return failure([{ row: 0, message: `El archivo no es JSON válido: ${(error as Error).message}` }]);
   }
-  const list = Array.isArray(data) ? data : isRecord(data) ? data.products : undefined;
-  if (!Array.isArray(list)) {
-    return { products: [], errors: [{ row: 0, field: "products", message: "Expected an array of products." }] };
+  let payload: unknown = data;
+  if (Array.isArray(data)) {
+    payload = { products: data };
+  } else if (isRecord(data) && ("store" in data || "schemaVersion" in data)) {
+    payload = { products: data.products, ...(data.collections === undefined ? {} : { collections: data.collections }) };
   }
-  const errors: ImportError[] = [];
-  if (list.length > MAX_IMPORT_PRODUCTS) {
-    errors.push({ row: 0, field: "products", message: `At most ${MAX_IMPORT_PRODUCTS} products per import.` });
-    return { products: [], errors };
+  const rawProducts = isRecord(payload) && Array.isArray(payload.products) ? payload.products : [];
+  const result = parseCatalogPayload(payload);
+  if (!result.ok) {
+    return failure(result.errors.map(({ path, message }) => jsonIssue(path, message)));
   }
-  const products: ImportProduct[] = [];
-  list.forEach((raw, index) => {
-    const product = readJsonProduct(raw, new RowErrors(index + 1, errors));
-    if (product) {
-      products.push(product);
-    }
-  });
-  return finish(products, errors);
-}
-
-const PRODUCT_KEYS = new Set([
-  "name", "description", "sku", "priceCents", "stock", "handle", "collections", "options", "variants",
-  // Accepted for compatibility with store packages; media is imported by the seed, not by this endpoint.
-  "image", "images", "imageId",
-]);
-const VARIANT_KEYS = new Set(["title", "sku", "priceCents", "stock", "selectedOptions", "id"]);
-
-function readJsonProduct(raw: unknown, errors: RowErrors): ImportProduct | null {
-  if (!isRecord(raw)) {
-    errors.add(undefined, "Each product must be an object.");
-    return null;
-  }
-  const before = errors.errors.length;
-  for (const key of Object.keys(raw)) {
-    if (!PRODUCT_KEYS.has(key)) {
-      errors.add(key, "Unknown field.");
-    }
-  }
-  const options = readOptions(raw.options, errors);
-  const variantsInput = raw.variants === undefined ? [] : raw.variants;
-  const variants: ImportVariant[] = [];
-  if (!Array.isArray(variantsInput)) {
-    errors.add("variants", "Expected an array.");
-  } else if (variantsInput.length > 100) {
-    errors.add("variants", "At most 100 variants per product.");
-  } else {
-    variantsInput.forEach((variant, index) => {
-      const at = errors.nested(`variants[${index}].`);
-      if (!isRecord(variant)) {
-        at.add(undefined, "Each variant must be an object.");
-        return;
-      }
-      for (const key of Object.keys(variant)) {
-        if (!VARIANT_KEYS.has(key)) {
-          at.add(key, "Unknown field.");
-        }
-      }
-      const selectedOptions = readSelection(variant.selectedOptions ?? {}, at);
-      const sku = readText(variant.sku, at, "sku", { max: 80, required: true });
-      const title = variant.title === undefined
-        ? Object.values(selectedOptions).join(" / ") || sku
-        : readText(variant.title, at, "title", { max: 120, required: true });
-      variants.push({
-        title,
-        sku,
-        priceCents: readInt(variant.priceCents, at, "priceCents"),
-        stock: readInt(variant.stock, at, "stock"),
-        selectedOptions,
-      });
-    });
-  }
-  const hasVariants = variants.length > 0;
-  const product: ImportProduct = {
-    row: errors.row,
-    name: readText(raw.name, errors, "name", { max: 160, required: true }),
-    description: raw.description === undefined ? "" : readText(raw.description, errors, "description", { max: 5000 }),
-    sku: readText(raw.sku, errors, "sku", { max: 80, required: true }),
-    // With variants, the product price is the lowest variant price unless given, and stock is their sum.
-    priceCents: hasVariants && raw.priceCents === undefined
-      ? Math.min(...variants.map((variant) => variant.priceCents))
-      : readInt(raw.priceCents, errors, "priceCents"),
-    stock: hasVariants ? 0 : readInt(raw.stock, errors, "stock"),
-    options,
-    variants,
+  return {
+    catalog: {
+      products: result.value.products.map((product, index) => ({
+        ...product,
+        row: index + 1,
+        handleProvided: isRecord(rawProducts[index]) && rawProducts[index].handle !== undefined,
+      })),
+      collections: result.value.collections.map((collection: StoreCollection) => ({
+        handle: collection.handle,
+        title: collection.title,
+        description: collection.description,
+        products: collection.products,
+        mode: "replace",
+      })),
+    },
+    errors: [],
   };
-  if (raw.handle !== undefined) {
-    product.handle = readHandle(raw.handle, errors, "handle");
-  }
-  if (raw.collections !== undefined) {
-    product.collections = readHandles(raw.collections, errors, "collections");
-  }
-  return errors.errors.length === before ? product : null;
 }
 
-function readOptions(raw: unknown, errors: RowErrors): ImportOption[] {
-  if (raw === undefined) {
-    return [];
+function jsonIssue(path: string, message: string): ImportError {
+  const product = /^products\[(\d+)\](?:\.(.+))?$/.exec(path);
+  if (product) {
+    return { row: Number(product[1]) + 1, ...(product[2] ? { field: product[2] } : {}), message };
   }
-  if (!Array.isArray(raw)) {
-    errors.add("options", "Expected an array.");
-    return [];
-  }
-  if (raw.length > 5) {
-    errors.add("options", "At most 5 options per product.");
-    return [];
-  }
-  return raw.map((option, index) => {
-    const at = errors.nested(`options[${index}].`);
-    if (!isRecord(option)) {
-      at.add(undefined, "Each option must be an object with name and values.");
-      return { name: "", values: [] };
-    }
-    const name = readText(option.name, at, "name", { max: 60, required: true });
-    const values = Array.isArray(option.values) ? option.values : null;
-    if (!values || values.length === 0 || values.length > 30) {
-      at.add("values", "Expected between 1 and 30 values.");
-      return { name, values: [] };
-    }
-    return { name, values: values.map((value, valueIndex) => readText(value, at, `values[${valueIndex}]`, { max: 60, required: true })) };
-  });
-}
-
-function readSelection(raw: unknown, errors: RowErrors): Record<string, string> {
-  if (!isRecord(raw)) {
-    errors.add("selectedOptions", "Expected an object of option name to value.");
-    return {};
-  }
-  const selection: Record<string, string> = {};
-  for (const [name, value] of Object.entries(raw)) {
-    if (typeof value !== "string") {
-      errors.add(`selectedOptions.${name}`, "Expected text.");
-    } else {
-      selection[name] = value.trim();
-    }
-  }
-  return selection;
+  return { row: 0, ...(path ? { field: path } : {}), message };
 }
 
 // ----------------------------------------------------------------------------------------------- CSV
@@ -217,154 +111,215 @@ type CsvColumn = (typeof CSV_COLUMNS)[number];
 type CsvRow = { line: number; values: Partial<Record<CsvColumn, string>> };
 
 const PRODUCT_COLUMNS: CsvColumn[] = ["name", "description", "sku", "collections"];
+/** Where a shared-validator field of a variant row lives in the CSV. */
+const VARIANT_FIELD_COLUMNS: Record<string, CsvColumn> = { sku: "variant_sku", priceCents: "price", stock: "stock" };
+const PRODUCT_FIELD_COLUMNS: Record<string, CsvColumn> = { priceCents: "price" };
+
+interface CsvProductSource {
+  line: number;
+  variantLines: number[];
+  handleProvided: boolean;
+  collections: string[];
+}
 
 /**
  * One row per variant (or one row for a simple product). Rows sharing `handle` (or `sku` when there is no
  * handle) form one product; product columns come from the first row and must be empty or equal afterwards.
- * `price` is in pesos with up to two decimals. `collections` are handles separated by `|`.
+ * `price` is in pesos with up to two decimals. `collections` are handles separated by `|`, and the product is
+ * added to them (missing collections are created; nothing is removed).
  */
 export function parseCsvCatalog(content: string): ParsedCatalog {
   const errors: ImportError[] = [];
   const records = readCsvRecords(stripBom(content), errors);
   if (errors.length > 0) {
-    return { products: [], errors };
+    return failure(errors);
   }
   const [header, ...body] = records.filter((record) => record.cells.some((cell) => cell.trim() !== ""));
   if (!header) {
-    return { products: [], errors: [{ row: 1, message: "The file is empty." }] };
+    return failure([{ row: 1, message: "El archivo está vacío." }]);
   }
   const columns = header.cells.map((cell) => cell.trim().toLowerCase());
   columns.forEach((column, index) => {
     if (!(CSV_COLUMNS as readonly string[]).includes(column)) {
-      errors.push({ row: header.line, field: column || `column ${index + 1}`, message: "Unknown column." });
+      errors.push({ row: header.line, field: column || `columna ${index + 1}`, message: "Columna desconocida." });
     } else if (columns.indexOf(column) !== index) {
-      errors.push({ row: header.line, field: column, message: "Duplicated column." });
+      errors.push({ row: header.line, field: column, message: "Columna repetida." });
     }
   });
   for (const required of ["name", "sku", "price", "stock"] as const) {
     if (!columns.includes(required)) {
-      errors.push({ row: header.line, field: required, message: "Missing required column." });
+      errors.push({ row: header.line, field: required, message: "Falta esta columna obligatoria." });
     }
   }
   if (errors.length > 0) {
-    return { products: [], errors };
+    return failure(errors);
   }
 
-  const rows: CsvRow[] = body.map((record) => {
+  const groups = new Map<string, CsvRow[]>();
+  for (const record of body) {
+    if (record.cells.length > columns.length) {
+      errors.push({ row: record.line, message: `Se esperaban ${columns.length} columnas y hay ${record.cells.length}.` });
+    }
     const values: CsvRow["values"] = {};
     columns.forEach((column, index) => {
       values[column as CsvColumn] = (record.cells[index] ?? "").trim();
     });
-    if (record.cells.length > columns.length) {
-      errors.push({ row: record.line, message: `Expected ${columns.length} columns, found ${record.cells.length}.` });
-    }
-    return { line: record.line, values };
-  });
-  const groups = new Map<string, CsvRow[]>();
-  for (const row of rows) {
-    const key = row.values.handle ? `handle:${row.values.handle}` : `sku:${row.values.sku ?? ""}`;
-    groups.set(key, [...(groups.get(key) ?? []), row]);
+    const key = values.handle ? `handle:${values.handle}` : `sku:${values.sku ?? ""}`;
+    groups.set(key, [...(groups.get(key) ?? []), { line: record.line, values }]);
   }
-  if (groups.size > MAX_IMPORT_PRODUCTS) {
-    return { products: [], errors: [{ row: 0, message: `At most ${MAX_IMPORT_PRODUCTS} products per import.` }] };
+  if (groups.size > LIMITS.products) {
+    return failure([{ row: 0, message: `Admite como máximo ${LIMITS.products} productos por importación.` }]);
   }
-  const products: ImportProduct[] = [];
+
+  const rawProducts: Record<string, unknown>[] = [];
+  const sources: CsvProductSource[] = [];
   for (const group of groups.values()) {
-    const product = readCsvProduct(group, errors);
-    if (product) {
-      products.push(product);
+    const read = readCsvProduct(group, errors);
+    if (read) {
+      rawProducts.push(read.product);
+      sources.push(read.source);
     }
   }
-  return finish(products, errors);
+  if (errors.length > 0) {
+    return failure(errors);
+  }
+
+  const result = parseCatalogPayload({ products: rawProducts });
+  if (!result.ok) {
+    return failure(result.errors.map(({ path, message }) => csvIssue(path, message, sources)));
+  }
+
+  const memberships = new Map<string, string[]>();
+  const products = result.value.products.map((product, index) => {
+    for (const handle of sources[index].collections) {
+      memberships.set(handle, [...(memberships.get(handle) ?? []), product.sku]);
+    }
+    return { ...product, row: sources[index].line, handleProvided: sources[index].handleProvided };
+  });
+  return {
+    catalog: {
+      products,
+      collections: [...memberships].map(([handle, skus]) => ({
+        handle, title: null, description: null, products: skus, mode: "append" as const,
+      })),
+    },
+    errors: [],
+  };
 }
 
-function readCsvProduct(group: CsvRow[], errors: ImportError[]): ImportProduct | null {
+function csvIssue(path: string, message: string, sources: CsvProductSource[]): ImportError {
+  const match = /^products\[(\d+)\](?:\.variants\[(\d+)\])?(?:\.(.+))?$/.exec(path);
+  const source = match ? sources[Number(match[1])] : undefined;
+  if (!match || !source) {
+    return { row: 0, ...(path ? { field: path } : {}), message };
+  }
+  const [, , variant, rest] = match;
+  if (variant !== undefined) {
+    const field = rest?.startsWith("selectedOptions") ? "option_value" : VARIANT_FIELD_COLUMNS[rest ?? ""] ?? rest;
+    return { row: source.variantLines[Number(variant)] ?? source.line, ...(field ? { field } : {}), message };
+  }
+  const field = rest === undefined ? undefined : PRODUCT_FIELD_COLUMNS[rest] ?? rest;
+  return { row: source.line, ...(field ? { field } : {}), message };
+}
+
+function readCsvProduct(group: CsvRow[], errors: ImportError[]) {
   const [first] = group;
   const before = errors.length;
-  const at = (row: CsvRow) => new RowErrors(row.line, errors);
-  const firstErrors = at(first);
+  const fail = (row: CsvRow, field: string, message: string) => errors.push({ row: row.line, field, message });
 
   for (const row of group.slice(1)) {
     for (const column of PRODUCT_COLUMNS) {
       const value = row.values[column];
       if (value && value !== first.values[column]) {
-        at(row).add(column, `Differs from line ${first.line} of the same product; leave it empty.`);
+        fail(row, column, `No coincide con la línea ${first.line} del mismo producto; déjalo vacío.`);
       }
     }
   }
 
   const optionNames: string[] = [];
   for (const position of [1, 2, 3] as const) {
-    const name = group.map((row) => row.values[`option${position}_name`]).find(Boolean);
-    const used = group.some((row) => row.values[`option${position}_value`]);
+    const nameColumn = `option${position}_name` as const;
+    const name = group.map((row) => row.values[nameColumn]).find(Boolean);
     if (name) {
       optionNames.push(name);
-    } else if (used) {
-      firstErrors.add(`option${position}_name`, "An option value needs its option name.");
+    } else if (group.some((row) => row.values[`option${position}_value`])) {
+      fail(first, nameColumn, "Un valor de opción necesita el nombre de la opción.");
     }
     for (const row of group) {
-      const rowName = row.values[`option${position}_name`];
+      const rowName = row.values[nameColumn];
       if (rowName && rowName !== name) {
-        at(row).add(`option${position}_name`, `Differs from "${name}" on line ${first.line}.`);
+        fail(row, nameColumn, `No coincide con "${name}" de la línea ${first.line}.`);
       }
     }
   }
-
   if (optionNames.length === 0 && group.length > 1) {
-    group.slice(1).forEach((row) => at(row).add(first.values.handle ? "handle" : "sku",
-      `Repeats line ${first.line}; rows of the same product need option columns to tell variants apart.`));
+    for (const row of group.slice(1)) {
+      fail(row, first.values.handle ? "handle" : "sku",
+        `Repite la línea ${first.line}; las filas de un mismo producto necesitan columnas de opción para distinguir variantes.`);
+    }
     return null;
   }
-  const isVariantProduct = optionNames.length > 0;
-  const variants: ImportVariant[] = [];
-  const optionValues = optionNames.map(() => [] as string[]);
-  if (isVariantProduct) {
-    for (const row of group) {
-      const rowErrors = at(row);
+
+  const product: Record<string, unknown> = {
+    sku: first.values.sku ?? "",
+    name: first.values.name ?? "",
+    description: first.values.description ?? "",
+  };
+  if (first.values.handle) {
+    product.handle = first.values.handle;
+  }
+  const variantLines: number[] = [];
+  if (optionNames.length > 0) {
+    const values = optionNames.map(() => [] as string[]);
+    const variants = group.map((row) => {
       const selectedOptions: Record<string, string> = {};
       optionNames.forEach((name, index) => {
         const value = row.values[`option${index + 1}_value` as CsvColumn] ?? "";
         if (!value) {
-          rowErrors.add(`option${index + 1}_value`, `A value for "${name}" is required.`);
+          fail(row, `option${index + 1}_value`, `Falta el valor de "${name}".`);
           return;
         }
         selectedOptions[name] = value;
-        if (!optionValues[index].includes(value)) {
-          optionValues[index].push(value);
+        if (!values[index].includes(value)) {
+          values[index].push(value);
         }
       });
-      const sku = readText(row.values.variant_sku ?? "", rowErrors, "variant_sku", { max: 80, required: true });
-      variants.push({
-        title: Object.values(selectedOptions).join(" / ") || sku,
-        sku,
-        priceCents: readPesos(row.values.price ?? "", rowErrors, "price"),
-        stock: readInt(parseIntText(row.values.stock ?? ""), rowErrors, "stock"),
+      variantLines.push(row.line);
+      return {
+        title: Object.values(selectedOptions).join(" / "),
+        sku: row.values.variant_sku ?? "",
+        priceCents: readPesos(row, errors),
+        stock: readCount(row, errors),
         selectedOptions,
-      });
+      };
+    });
+    product.options = optionNames.map((name, index) => ({ name, values: values[index] }));
+    product.variants = variants;
+    product.priceCents = Math.min(...variants.map((variant) => variant.priceCents));
+  } else {
+    if (first.values.variant_sku) {
+      fail(first, "variant_sku", "Solo los productos con opciones tienen SKU de variante.");
     }
-  } else if (first.values.variant_sku) {
-    firstErrors.add("variant_sku", "Only products with options have variant SKUs.");
+    product.priceCents = readPesos(first, errors);
+    product.stock = readCount(first, errors);
   }
 
-  const product: ImportProduct = {
-    row: first.line,
-    name: readText(first.values.name ?? "", firstErrors, "name", { max: 160, required: true }),
-    description: readText(first.values.description ?? "", firstErrors, "description", { max: 5000 }),
-    sku: readText(first.values.sku ?? "", firstErrors, "sku", { max: 80, required: true }),
-    priceCents: isVariantProduct
-      ? Math.min(...variants.map((variant) => variant.priceCents))
-      : readPesos(first.values.price ?? "", firstErrors, "price"),
-    stock: isVariantProduct ? 0 : readInt(parseIntText(first.values.stock ?? ""), firstErrors, "stock"),
-    options: optionNames.map((name, index) => ({ name, values: optionValues[index] })),
-    variants,
+  const collections = (first.values.collections ?? "").split("|").map((handle) => handle.trim()).filter(Boolean);
+  for (const handle of collections) {
+    if (handle.length > 120 || !HANDLE_PATTERN.test(handle)) {
+      fail(first, "collections", `"${handle}" no es un handle válido: usa minúsculas, números y guiones.`);
+    }
+  }
+  if (collections.length > 20) {
+    fail(first, "collections", "Admite como máximo 20 colecciones por producto.");
+  }
+  if (errors.length > before) {
+    return null;
+  }
+  return {
+    product,
+    source: { line: first.line, variantLines, handleProvided: Boolean(first.values.handle), collections: [...new Set(collections)] },
   };
-  if (first.values.handle) {
-    product.handle = readHandle(first.values.handle, firstErrors, "handle");
-  }
-  if (first.values.collections) {
-    product.collections = readHandles(first.values.collections.split("|").map((value) => value.trim()), firstErrors, "collections");
-  }
-  return errors.length === before ? product : null;
 }
 
 interface CsvRecord {
@@ -418,7 +373,7 @@ export function readCsvRecords(content: string, errors: ImportError[]): CsvRecor
     }
   }
   if (quoted) {
-    errors.push({ row: recordLine, message: "A quoted value is not closed." });
+    errors.push({ row: recordLine, message: "Un valor entre comillas no está cerrado." });
   }
   if (cell !== "" || cells.length > 0) {
     cells.push(cell);
@@ -427,136 +382,30 @@ export function readCsvRecords(content: string, errors: ImportError[]): CsvRecor
   return records;
 }
 
-// ------------------------------------------------------------------------------------- shared checks
-
-function finish(products: ImportProduct[], errors: ImportError[]): ParsedCatalog {
-  const productSkus = new Map<string, number>();
-  const variantSkus = new Map<string, number>();
-  const handles = new Map<string, number>();
-  for (const product of products) {
-    const at = new RowErrors(product.row, errors);
-    checkVariants(product, at);
-    const seenProduct = productSkus.get(product.sku);
-    if (seenProduct !== undefined) {
-      at.add("sku", `Repeats the SKU of row ${seenProduct}.`);
-    } else {
-      productSkus.set(product.sku, product.row);
-    }
-    if (product.handle) {
-      const seenHandle = handles.get(product.handle);
-      if (seenHandle !== undefined) {
-        at.add("handle", `Repeats the handle of row ${seenHandle}.`);
-      } else {
-        handles.set(product.handle, product.row);
-      }
-    }
-    product.variants.forEach((variant, index) => {
-      const seenVariant = variantSkus.get(variant.sku);
-      if (seenVariant !== undefined) {
-        at.add(`variants[${index}].sku`, `Repeats a variant SKU of row ${seenVariant}.`);
-      } else {
-        variantSkus.set(variant.sku, product.row);
-      }
-    });
-    if (product.variants.length > 0) {
-      const total = product.variants.reduce((sum, variant) => sum + variant.stock, 0);
-      if (total > MAX_INT) {
-        at.add("variants", "The total stock of the variants is too large.");
-      }
-      product.stock = Math.min(total, MAX_INT);
-    }
-  }
-  return { products, errors: errors.sort((a, b) => a.row - b.row) };
-}
-
-/** Same rules as the Studio editor: one value per declared option and no repeated combinations. */
-function checkVariants(product: ImportProduct, errors: RowErrors) {
-  const allowed = new Map(product.options.map(({ name, values }) => [name, new Set(values)]));
-  if (allowed.size !== product.options.length) {
-    errors.add("options", "Option names must be unique.");
-  }
-  product.options.forEach(({ values }, index) => {
-    if (new Set(values).size !== values.length) {
-      errors.add(`options[${index}].values`, "Option values must be unique.");
-    }
-  });
-  const titles = new Set<string>();
-  const combinations = new Set<string>();
-  product.variants.forEach((variant, index) => {
-    const at = errors.nested(`variants[${index}].`);
-    const names = Object.keys(variant.selectedOptions);
-    if (names.length !== allowed.size || names.some((name) => !allowed.has(name))) {
-      at.add("selectedOptions", "Must select exactly one value for each product option.");
-    } else if (names.some((name) => !allowed.get(name)?.has(variant.selectedOptions[name]))) {
-      at.add("selectedOptions", "Uses a value that is not listed in the product options.");
-    }
-    const combination = JSON.stringify(names.sort().map((name) => [name, variant.selectedOptions[name]]));
-    if (combinations.has(combination)) {
-      at.add("selectedOptions", "Two variants cannot share the same option values.");
-    }
-    combinations.add(combination);
-    if (titles.has(variant.title)) {
-      at.add("title", "Two variants cannot share the same title.");
-    }
-    titles.add(variant.title);
-  });
-}
-
-function readText(value: unknown, errors: RowErrors, field: string, { max, required = false }: { max: number; required?: boolean }) {
-  if (typeof value !== "string") {
-    errors.add(field, "Expected text.");
-    return "";
-  }
-  const text = value.trim();
-  if (required && text === "") {
-    errors.add(field, "Is required.");
-  } else if (text.length > max) {
-    errors.add(field, `At most ${max} characters.`);
-  }
-  return text;
-}
-
-function readInt(value: unknown, errors: RowErrors, field: string) {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value > MAX_INT) {
-    errors.add(field, `Expected a whole number between 0 and ${MAX_INT}.`);
-    return 0;
-  }
-  return value;
-}
-
-function parseIntText(text: string): number | string {
-  return /^\d{1,10}$/.test(text) ? Number(text) : text;
-}
-
-/** "199.9", "199.90" or "1,299.00" (thousands separators are commas) → cents, never through floats. */
-function readPesos(text: string, errors: RowErrors, field: string) {
-  const match = /^(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?$/.exec(text.replace(/^\$/, ""));
-  if (!match) {
-    errors.add(field, "Expected an amount in pesos such as 199.90.");
-    return 0;
-  }
-  const cents = Number(match[1].replaceAll(",", "")) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
-  if (!Number.isSafeInteger(cents) || cents > MAX_INT) {
-    errors.add(field, "The amount is too large.");
+/** "199.9", "199.90", "$1,299.00" (commas separate thousands) → cents, without going through floats. */
+function readPesos(row: CsvRow, errors: ImportError[]) {
+  const text = (row.values.price ?? "").replace(/^\$/, "");
+  const match = /^(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?$/.exec(text);
+  const cents = match ? Number(match[1].replaceAll(",", "")) * 100 + Number((match[2] ?? "").padEnd(2, "0")) : NaN;
+  if (!match || !Number.isSafeInteger(cents) || cents > MAX_DATABASE_INT) {
+    errors.push({ row: row.line, field: "price", message: "Escribe un importe en pesos, por ejemplo 199.90." });
     return 0;
   }
   return cents;
 }
 
-function readHandle(value: unknown, errors: RowErrors, field: string) {
-  const handle = readText(value, errors, field, { max: 120, required: true });
-  if (handle && !HANDLE_PATTERN.test(handle)) {
-    errors.add(field, "Use lowercase letters, numbers and single hyphens (for example tenis-runner).");
+function readCount(row: CsvRow, errors: ImportError[]) {
+  const text = row.values.stock ?? "";
+  const value = /^\d{1,10}$/.test(text) ? Number(text) : NaN;
+  if (!(value <= MAX_DATABASE_INT)) {
+    errors.push({ row: row.line, field: "stock", message: `Debe ser un número entero entre 0 y ${MAX_DATABASE_INT}.` });
+    return 0;
   }
-  return handle;
+  return value;
 }
 
-function readHandles(value: unknown, errors: RowErrors, field: string) {
-  if (!Array.isArray(value) || value.length > 20) {
-    errors.add(field, "Expected a list of at most 20 collection handles.");
-    return [];
-  }
-  return [...new Set(value.map((handle, index) => readHandle(handle, errors, `${field}[${index}]`)))];
+function failure(errors: ImportError[]): ParsedCatalog {
+  return { catalog: null, errors: [...errors].sort((a, b) => a.row - b.row) };
 }
 
 function stripBom(content: string) {
@@ -565,6 +414,12 @@ function stripBom(content: string) {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** "ropa-de-verano" → "Ropa de verano", the title of a collection that a CSV creates. */
+export function titleFromHandle(handle: string) {
+  const words = handle.replaceAll("-", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 // ------------------------------------------------------------------------------------------- planning
@@ -580,6 +435,7 @@ export interface ExistingVariant {
 
 export interface ExistingProduct {
   id: string;
+  handle: string;
   name: string;
   description: string;
   sku: string;
@@ -589,39 +445,70 @@ export interface ExistingProduct {
   variants: ExistingVariant[];
 }
 
+export interface ExistingCollection {
+  id: string;
+  handle: string;
+  title: string;
+  description: string;
+  position: number;
+  /** Product SKUs in display order. */
+  products: string[];
+}
+
 export type ImportAction = "create" | "update" | "skip";
 
 export interface PlannedProduct {
   product: ImportProduct;
   action: ImportAction;
   existing?: ExistingProduct;
-  /** Existing variants (by id) that the import leaves out and therefore removes. */
+  /** Existing variants (by id) that the file leaves out and therefore removes. */
   removedVariantIds: string[];
   optionsChanged: boolean;
+  /** The handle to write, or null to leave it alone (a new product without handle gets one from the database). */
+  handle: string | null;
+}
+
+export interface PlannedCollection {
+  collection: ImportCollection;
+  action: ImportAction;
+  existing?: ExistingCollection;
+  title: string;
+  description: string;
+  /** The final ordered member list (SKUs). */
+  members: string[];
 }
 
 /**
- * Decides create/update/skip per product, matched by product SKU. Variants are matched by SKU inside the product;
- * an existing variant missing from the file is removed. A variant SKU owned by another product is an error.
+ * Decides create/update/skip per product (matched by product SKU) and per collection (matched by handle).
+ * Variants are matched by SKU inside their product; an existing variant missing from the file is removed.
  */
-export function planImport(products: ImportProduct[], existing: ExistingProduct[]) {
+export function planImport(catalog: ImportCatalog, existing: ExistingProduct[], existingCollections: ExistingCollection[]) {
   const bySku = new Map(existing.map((product) => [product.sku, product]));
+  const byHandle = new Map(existing.map((product) => [product.handle, product]));
   const variantOwner = new Map(existing.flatMap((product) => product.variants.map((variant) => [variant.sku, product])));
   const errors: ImportError[] = [];
-  const plan: PlannedProduct[] = products.map((product) => {
+
+  const products: PlannedProduct[] = catalog.products.map((product) => {
     const current = bySku.get(product.sku);
+    const owner = variantOwner.get(product.sku);
+    if (owner) {
+      errors.push({ row: product.row, field: "sku", message: `El SKU "${product.sku}" ya es una variante del producto ${owner.sku}.` });
+    }
     product.variants.forEach((variant, index) => {
-      const owner = variantOwner.get(variant.sku);
-      if (owner && owner.sku !== product.sku) {
-        errors.push({
-          row: product.row,
-          field: `variants[${index}].sku`,
-          message: `The variant SKU ${variant.sku} already belongs to product ${owner.sku}.`,
-        });
+      const variantOwnerProduct = variantOwner.get(variant.sku);
+      if (variantOwnerProduct && variantOwnerProduct.sku !== product.sku) {
+        errors.push({ row: product.row, field: `variants[${index}].sku`, message: `El SKU "${variant.sku}" ya es una variante del producto ${variantOwnerProduct.sku}.` });
+      } else if (bySku.has(variant.sku)) {
+        errors.push({ row: product.row, field: `variants[${index}].sku`, message: `El SKU "${variant.sku}" ya es el de otro producto.` });
       }
     });
+    const handle = product.handleProvided && product.handle !== current?.handle ? product.handle : null;
+    const handleOwner = handle ? byHandle.get(handle) : undefined;
+    if (handleOwner && handleOwner.sku !== product.sku) {
+      errors.push({ row: product.row, field: "handle", message: `El handle "${handle}" ya lo usa el producto ${handleOwner.sku}.` });
+    }
     if (!current) {
-      return { product, action: "create", removedVariantIds: [], optionsChanged: true };
+      return { product, action: "create", removedVariantIds: [], optionsChanged: true, handle };
     }
     const kept = new Set(product.variants.map((variant) => variant.sku));
     const removedVariantIds = current.variants.filter((variant) => !kept.has(variant.sku)).map((variant) => variant.id);
@@ -634,11 +521,33 @@ export function planImport(products: ImportProduct[], existing: ExistingProduct[
         before.stock !== variant.stock || !sameSelection(before.selectedOptions, variant.selectedOptions);
     });
     const baseChanged = current.name !== product.name || current.description !== product.description ||
-      current.priceCents !== product.priceCents || current.stock !== product.stock;
+      current.priceCents !== product.priceCents || current.stock !== product.stock || handle !== null;
     const action: ImportAction = baseChanged || optionsChanged || variantsChanged ? "update" : "skip";
-    return { product, action, existing: current, removedVariantIds, optionsChanged };
+    return { product, action, existing: current, removedVariantIds, optionsChanged, handle };
   });
-  return { plan, errors };
+
+  const collectionsByHandle = new Map(existingCollections.map((collection) => [collection.handle, collection]));
+  const collections: PlannedCollection[] = catalog.collections.map((collection) => {
+    const current = collectionsByHandle.get(collection.handle);
+    const title = collection.title ?? current?.title ?? titleFromHandle(collection.handle);
+    const description = collection.description ?? current?.description ?? "";
+    const members = collection.mode === "replace"
+      ? collection.products
+      : [...(current?.products ?? []), ...collection.products.filter((sku) => !current?.products.includes(sku))];
+    if (members.length > LIMITS.productsPerCollection) {
+      errors.push({ row: 0, field: `collections.${collection.handle}`, message: `Una colección admite como máximo ${LIMITS.productsPerCollection} productos.` });
+    }
+    if (!current) {
+      return { collection, action: "create", title, description, members };
+    }
+    const changed = current.title !== title || current.description !== description ||
+      JSON.stringify(current.products) !== JSON.stringify(members);
+    return { collection, action: changed ? "update" : "skip", existing: current, title, description, members };
+  });
+  if (existingCollections.length + collections.filter(({ action }) => action === "create").length > LIMITS.collections) {
+    errors.push({ row: 0, field: "collections", message: `Una tienda admite como máximo ${LIMITS.collections} colecciones.` });
+  }
+  return { products, collections, errors };
 }
 
 function sameSelection(stored: unknown, selection: Record<string, string>) {

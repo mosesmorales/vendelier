@@ -309,3 +309,25 @@ export class CatalogImportDto {
   @IsBoolean()
   dryRun!: boolean;
 }
+
+export class CollectionPageQueryDto {
+  @ApiPropertyOptional({ minimum: 1, maximum: 10_000, default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(10_000)
+  page?: number;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 48, default: 24 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(48)
+  pageSize?: number;
+}
+
+export function isHandle(value: string): boolean {
+  return value.length <= 120 && SLUG_PATTERN.test(value);
+}

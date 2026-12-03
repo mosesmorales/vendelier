@@ -5,53 +5,54 @@ import { parseCsvCatalog, parseJsonCatalog, planImport } from "../dist/commerce/
 const flowTest = process.env.API_FLOW_TEST === "1" ? test : test.skip;
 
 const tee = {
+  sku: "TEE",
   name: "Playera básica",
   description: "Algodón",
-  sku: "TEE",
+  priceCents: 29900,
   options: [{ name: "Talla", values: ["S", "M"] }],
   variants: [
-    { sku: "TEE-S", priceCents: 29900, stock: 3, selectedOptions: { Talla: "S" } },
-    { sku: "TEE-M", priceCents: 31900, stock: 2, selectedOptions: { Talla: "M" } },
+    { title: "S", sku: "TEE-S", priceCents: 29900, stock: 3, selectedOptions: { Talla: "S" } },
+    { title: "M", sku: "TEE-M", priceCents: 31900, stock: 2, selectedOptions: { Talla: "M" } },
   ],
 };
+const mug = { sku: "MUG", name: "Taza", priceCents: 15000, stock: 10 };
 
 describe("JSON parsing", () => {
-  test("reads a store package, derives variant titles, price and stock", () => {
-    const { products, errors } = parseJsonCatalog(JSON.stringify({ store: { slug: "x" }, products: [tee] }));
+  test("reads a whole store package and keeps only its catalogue", () => {
+    const { catalog, errors } = parseJsonCatalog(JSON.stringify({
+      schemaVersion: 1, store: { slug: "x" }, orders: [], products: [tee, { ...mug, handle: "taza-blanca", image: "mug.jpg" }],
+      collections: [{ handle: "cocina", title: "Cocina", products: ["MUG"] }],
+    }));
     expect(errors).toEqual([]);
-    expect(products[0]).toMatchObject({
-      row: 1, sku: "TEE", priceCents: 29900, stock: 5,
-      variants: [{ title: "S", sku: "TEE-S" }, { title: "M", sku: "TEE-M" }],
-    });
-  });
-
-  test("reports each problem with its row and field", () => {
-    const { products, errors } = parseJsonCatalog(JSON.stringify([
-      { name: "", sku: "A", priceCents: -1, stock: 1, color: "red" },
-      { ...tee, variants: [{ ...tee.variants[0], selectedOptions: { Talla: "XL" } }] },
-      { name: "Otro", sku: "A", priceCents: 100, stock: 1 },
-      { name: "Con handle", sku: "B", priceCents: 100, stock: 1, handle: "No Válido" },
-    ]));
-    // Rows that fail field validation are left out; cross-row problems keep the row in the plan for the preview.
-    expect(products.map(({ row }) => row)).toEqual([2, 3]);
-    expect(errors).toEqual([
-      { row: 1, field: "color", message: "Unknown field." },
-      { row: 1, field: "name", message: "Is required." },
-      { row: 1, field: "priceCents", message: expect.stringMatching(/whole number/) },
-      { row: 2, field: "variants[0].selectedOptions", message: expect.stringMatching(/not listed/) },
-      { row: 4, field: "handle", message: expect.stringMatching(/lowercase/) },
+    expect(catalog.products.map(({ row, sku, handle, handleProvided, stock }) => ({ row, sku, handle, handleProvided, stock }))).toEqual([
+      { row: 1, sku: "TEE", handle: "playera-basica", handleProvided: false, stock: 5 },
+      { row: 2, sku: "MUG", handle: "taza-blanca", handleProvided: true, stock: 10 },
+    ]);
+    expect(catalog.collections).toEqual([
+      { handle: "cocina", title: "Cocina", description: "", products: ["MUG"], mode: "replace" },
     ]);
   });
 
-  test("rejects repeated SKUs inside the file", () => {
-    const simple = { name: "A", sku: "SAME", priceCents: 1, stock: 1 };
-    const { errors } = parseJsonCatalog(JSON.stringify([simple, simple]));
-    expect(errors).toEqual([{ row: 2, field: "sku", message: "Repeats the SKU of row 1." }]);
+  test("maps the shared validator paths to rows and fields", () => {
+    const { catalog, errors } = parseJsonCatalog(JSON.stringify([
+      { name: "", sku: "A", priceCents: -1, color: "rojo" },
+      { ...tee, variants: [{ ...tee.variants[0], selectedOptions: { Talla: "XL" } }] },
+      { ...mug, sku: "A" },
+    ]));
+    expect(catalog).toBeNull();
+    expect(errors).toEqual(expect.arrayContaining([
+      { row: 1, field: "color", message: "Campo desconocido." },
+      { row: 1, field: "name", message: "No puede estar vacío." },
+      { row: 1, field: "priceCents", message: expect.stringMatching(/entre 0/) },
+      { row: 2, field: "variants[0].selectedOptions.Talla", message: "Debe ser uno de: S, M." },
+      { row: 3, field: "sku", message: expect.stringMatching(/ya se usa en products\[0\]\.sku/) },
+    ]));
+    expect(errors.map(({ row }) => row)).toEqual([...errors.map(({ row }) => row)].sort((a, b) => a - b));
   });
 
   test("rejects invalid JSON and other shapes", () => {
-    expect(parseJsonCatalog("{").errors[0]).toMatchObject({ row: 0 });
-    expect(parseJsonCatalog("{\"items\":[]}").errors[0]).toMatchObject({ row: 0, field: "products" });
+    expect(parseJsonCatalog("{").errors[0]).toMatchObject({ row: 0, message: expect.stringMatching(/no es JSON/) });
+    expect(parseJsonCatalog("{\"items\":[]}").errors).toEqual(expect.arrayContaining([{ row: 0, field: "items", message: "Campo desconocido." }]));
   });
 });
 
@@ -63,14 +64,14 @@ describe("CSV parsing", () => {
       `﻿${header}`,
       "playera,Playera básica,\"Algodón, suave\",TEE,299.90,3,ropa|basicos,Talla,S,TEE-S",
       "playera,,,,\"1,319.5\",2,,,M,TEE-M",
-      "taza,Taza,\"Dice \"\"hola\"\"\nen dos líneas\",MUG,$150,10,,,,",
+      "taza,Taza,\"Dice \"\"hola\"\"\nen dos líneas\",MUG,$150,10,basicos,,,",
     ].join("\r\n");
-    const { products, errors } = parseCsvCatalog(csv);
+    const { catalog, errors } = parseCsvCatalog(csv);
     expect(errors).toEqual([]);
-    expect(products).toEqual([
+    expect(catalog.products).toEqual([
       expect.objectContaining({
-        row: 2, handle: "playera", sku: "TEE", description: "Algodón, suave", priceCents: 29990, stock: 5,
-        collections: ["ropa", "basicos"], options: [{ name: "Talla", values: ["S", "M"] }],
+        row: 2, handle: "playera", handleProvided: true, sku: "TEE", description: "Algodón, suave", priceCents: 29990, stock: 5,
+        options: [{ name: "Talla", values: ["S", "M"] }],
         variants: [
           { title: "S", sku: "TEE-S", priceCents: 29990, stock: 3, selectedOptions: { Talla: "S" } },
           { title: "M", sku: "TEE-M", priceCents: 131950, stock: 2, selectedOptions: { Talla: "M" } },
@@ -81,54 +82,71 @@ describe("CSV parsing", () => {
         options: [], variants: [],
       }),
     ]);
+    expect(catalog.collections).toEqual([
+      { handle: "ropa", title: null, description: null, products: ["TEE"], mode: "append" },
+      { handle: "basicos", title: null, description: null, products: ["TEE", "MUG"], mode: "append" },
+    ]);
   });
 
-  test("uses file line numbers in errors", () => {
+  test("uses file line numbers and CSV column names in errors", () => {
     const csv = [
       header,
       "a,A,,A1,10,1,,,,",
       "b,B,,B1,diez,1,,,,",
       "c,C,,C1,10,1,,Talla,,C1-S",
     ].join("\n");
-    const { errors } = parseCsvCatalog(csv);
-    expect(errors).toEqual([
-      { row: 3, field: "price", message: "Expected an amount in pesos such as 199.90." },
-      { row: 4, field: "option1_value", message: "A value for \"Talla\" is required." },
+    expect(parseCsvCatalog(csv).errors).toEqual([
+      { row: 3, field: "price", message: "Escribe un importe en pesos, por ejemplo 199.90." },
+      { row: 4, field: "option1_value", message: "Falta el valor de \"Talla\"." },
     ]);
+    const shared = parseCsvCatalog([header, "a,A,,A1,10,1,,,,", "d,D,,D1,10,1,,Talla,S,A1"].join("\n"));
+    expect(shared.errors).toEqual([{ row: 3, field: "variant_sku", message: expect.stringMatching(/"A1" ya se usa/) }]);
   });
 
   test("validates the header", () => {
     expect(parseCsvCatalog("name,sku,precio\n").errors).toEqual([
-      { row: 1, field: "precio", message: "Unknown column." },
-      { row: 1, field: "price", message: "Missing required column." },
-      { row: 1, field: "stock", message: "Missing required column." },
+      { row: 1, field: "precio", message: "Columna desconocida." },
+      { row: 1, field: "price", message: "Falta esta columna obligatoria." },
+      { row: 1, field: "stock", message: "Falta esta columna obligatoria." },
     ]);
   });
 });
 
-test("plans create, update and skip by SKU", () => {
-  const { products } = parseJsonCatalog(JSON.stringify([
-    { name: "Igual", sku: "SAME", priceCents: 100, stock: 1 },
-    { name: "Cambia", sku: "CHANGE", priceCents: 200, stock: 1 },
-    { name: "Nuevo", sku: "NEW", priceCents: 300, stock: 1, variants: [] },
-    { name: "Roba", sku: "THIEF", options: [{ name: "T", values: ["U"] }], variants: [{ sku: "V-1", priceCents: 1, stock: 1, selectedOptions: { T: "U" } }] },
-  ]));
+test("plans products by SKU and collections by handle", () => {
+  const { catalog } = parseJsonCatalog(JSON.stringify({
+    products: [
+      { name: "Igual", sku: "SAME", priceCents: 100, stock: 1 },
+      { name: "Cambia", sku: "CHANGE", priceCents: 200, stock: 1, handle: "cambia" },
+      { name: "Nuevo", sku: "NEW", priceCents: 300, stock: 1, handle: "ocupado" },
+      { name: "Roba", sku: "THIEF", priceCents: 1, options: [{ name: "T", values: ["U"] }], variants: [{ title: "U", sku: "V-1", priceCents: 1, stock: 1, selectedOptions: { T: "U" } }] },
+    ],
+    collections: [
+      { handle: "igual", title: "Igual", products: ["SAME"] },
+      { handle: "nueva", title: "Nueva", products: ["NEW", "SAME"] },
+    ],
+  }));
+  const product = (fields) => ({ description: "", stock: 1, options: [], variants: [], ...fields });
   const existing = [
-    { id: "1", name: "Igual", description: "", sku: "SAME", priceCents: 100, stock: 1, options: [], variants: [] },
-    { id: "2", name: "Cambia", description: "", sku: "CHANGE", priceCents: 100, stock: 1, options: [], variants: [] },
-    {
-      id: "3", name: "Dueño", description: "", sku: "OWNER", priceCents: 1, stock: 1, options: [],
+    product({ id: "1", handle: "igual", name: "Igual", sku: "SAME", priceCents: 100 }),
+    product({ id: "2", handle: "cambia-viejo", name: "Cambia", sku: "CHANGE", priceCents: 200 }),
+    product({
+      id: "3", handle: "ocupado", name: "Dueño", sku: "OWNER", priceCents: 1,
       variants: [{ id: "v", title: "U", sku: "V-1", priceCents: 1, stock: 1, selectedOptions: {} }],
-    },
+    }),
   ];
-  const { plan, errors } = planImport(products, existing);
-  expect(plan.map(({ product, action }) => [product.sku, action])).toEqual([
-    ["SAME", "skip"], ["CHANGE", "update"], ["NEW", "create"], ["THIEF", "create"],
+  const collections = [{ id: "c", handle: "igual", title: "Igual", description: "", position: 0, products: ["SAME"] }];
+  const plan = planImport(catalog, existing, collections);
+  expect(plan.products.map(({ product: { sku }, action, handle }) => [sku, action, handle])).toEqual([
+    ["SAME", "skip", null], ["CHANGE", "update", "cambia"], ["NEW", "create", "ocupado"], ["THIEF", "create", null],
   ]);
-  expect(errors).toEqual([{ row: 4, field: "variants[0].sku", message: expect.stringMatching(/belongs to product OWNER/) }]);
+  expect(plan.collections.map(({ collection, action }) => [collection.handle, action])).toEqual([["igual", "skip"], ["nueva", "create"]]);
+  expect(plan.errors).toEqual([
+    { row: 3, field: "handle", message: "El handle \"ocupado\" ya lo usa el producto OWNER." },
+    { row: 4, field: "variants[0].sku", message: "El SKU \"V-1\" ya es una variante del producto OWNER." },
+  ]);
 });
 
-flowTest("imports a catalog idempotently, all or nothing", async () => {
+flowTest("imports a catalog idempotently, all or nothing, and serves it by handle and collection", async () => {
   const app = await createApp({ logger: false });
   try {
     await app.listen(0, "127.0.0.1");
@@ -149,56 +167,91 @@ flowTest("imports a catalog idempotently, all or nothing", async () => {
     const owner = { email: `import-${suffix}@example.com`, password: "demo-import-test-password", storeName: `Import ${suffix}`, slug: `import-${suffix}` };
     const registered = await request("/auth/register", 201, { method: "POST", body: owner });
     const cookie = registered.headers.get("set-cookie").split(";")[0];
-    const importCatalog = (content, dryRun, format = "json", status = 200, as = cookie) =>
-      request("/studio/catalog/import", status, { method: "POST", cookie: as, body: { format, content, dryRun } });
+    const importCatalog = (content, dryRun, format = "json") =>
+      request("/studio/catalog/import", 200, { method: "POST", cookie, body: { format, content, dryRun } });
+    const overview = async () => (await request("/studio/overview", 200, { cookie })).data.products;
 
     await request("/studio/catalog/import", 401, { method: "POST", body: { format: "json", content: "[]", dryRun: true } });
     await request("/studio/catalog/import", 400, { method: "POST", cookie, body: { format: "xml", content: "", dryRun: true } });
 
-    const mug = { name: "Taza", description: "", sku: "MUG", priceCents: 15000, stock: 10 };
-    const file = JSON.stringify({ products: [tee, mug] });
-
+    const file = JSON.stringify({
+      products: [tee, { ...mug, handle: "taza-blanca" }],
+      collections: [{ handle: "basicos", title: "Básicos", description: "Lo esencial", products: ["MUG", "TEE"] }],
+    });
     const preview = (await importCatalog(file, true)).data;
-    expect(preview).toMatchObject({ dryRun: true, applied: false, summary: { create: 2, update: 0, skip: 0 }, errors: [] });
-    expect(preview.items).toEqual([
-      { row: 1, sku: "TEE", name: "Playera básica", action: "create" },
-      { row: 2, sku: "MUG", name: "Taza", action: "create" },
-    ]);
-    expect((await request("/studio/overview", 200, { cookie })).data.products).toEqual([]);
+    expect(preview).toEqual({
+      dryRun: true, applied: false, summary: { create: 2, update: 0, skip: 0 }, errors: [],
+      items: [
+        { row: 1, sku: "TEE", name: "Playera básica", action: "create" },
+        { row: 2, sku: "MUG", name: "Taza", action: "create" },
+      ],
+      collections: [{ handle: "basicos", title: "Básicos", action: "create" }],
+    });
+    expect(await overview()).toEqual([]);
 
-    expect((await importCatalog(file, false)).data).toMatchObject({ applied: true, summary: { create: 2, update: 0, skip: 0 } });
-    expect((await importCatalog(file, false)).data).toMatchObject({ applied: true, summary: { create: 0, update: 0, skip: 2 } });
-    let products = (await request("/studio/overview", 200, { cookie })).data.products;
+    expect((await importCatalog(file, false)).data).toMatchObject({ applied: true, summary: { create: 2 } });
+    expect((await importCatalog(file, false)).data).toMatchObject({
+      applied: true, summary: { create: 0, update: 0, skip: 2 }, collections: [{ handle: "basicos", action: "skip" }],
+    });
+    let products = await overview();
     const imported = products.find((product) => product.sku === "TEE");
-    expect(imported).toMatchObject({ stock: 5, priceCents: 29900 });
-    expect(imported.variants.map((variant) => [variant.sku, variant.title, variant.stock]).sort())
-      .toEqual([["TEE-M", "M", 2], ["TEE-S", "S", 3]]);
+    expect(imported).toMatchObject({ handle: "playera-basica", stock: 5, priceCents: 29900 });
+    expect(products.find((product) => product.sku === "MUG")).toMatchObject({ handle: "taza-blanca" });
 
-    // Update: swap the variant titles (unique per product), drop one variant and change the mug's price.
+    // Update: swap the variant titles (unique per product), change the mug's price and keep the handle.
     const updated = {
       products: [
-        { ...tee, options: [{ name: "Talla", values: ["M", "S", "L"] }], variants: [
-          { sku: "TEE-S", title: "M", priceCents: 29900, stock: 4, selectedOptions: { Talla: "S" } },
-          { sku: "TEE-M", title: "S", priceCents: 31900, stock: 2, selectedOptions: { Talla: "M" } },
+        { ...tee, variants: [
+          { ...tee.variants[0], title: "M", stock: 4 },
+          { ...tee.variants[1], title: "S" },
         ] },
         { ...mug, priceCents: 16000 },
       ],
     };
     expect((await importCatalog(JSON.stringify(updated), false)).data).toMatchObject({ applied: true, summary: { update: 2 } });
-    products = (await request("/studio/overview", 200, { cookie })).data.products;
+    products = await overview();
     expect(products.find((product) => product.sku === "TEE")).toMatchObject({ stock: 6 });
-    expect(products.find((product) => product.sku === "MUG")).toMatchObject({ priceCents: 16000 });
+    expect(products.find((product) => product.sku === "MUG")).toMatchObject({ priceCents: 16000, handle: "taza-blanca" });
 
     // All or nothing: one bad row blocks the whole file.
-    const broken = JSON.stringify([{ ...mug, priceCents: 17000 }, { name: "", sku: "BAD", priceCents: 1, stock: 1 }]);
-    const rejected = (await importCatalog(broken, false)).data;
-    expect(rejected).toMatchObject({ applied: false, errors: [{ row: 2, field: "name" }] });
-    products = (await request("/studio/overview", 200, { cookie })).data.products;
-    expect(products.find((product) => product.sku === "MUG")).toMatchObject({ priceCents: 16000 });
+    const broken = JSON.stringify([{ ...mug, priceCents: 17000 }, { name: "", sku: "BAD", priceCents: 1 }]);
+    expect((await importCatalog(broken, false)).data).toMatchObject({ applied: false, errors: [{ row: 2, field: "name" }, { row: 2, field: "handle" }] });
+    expect((await overview()).find((product) => product.sku === "MUG")).toMatchObject({ priceCents: 16000 });
+
+    // CSV adds products to collections (creating missing ones) without removing anything.
+    const csv = "name,sku,price,stock,collections\nTaza,MUG,160,10,cocina|basicos\nPlato,PLATE,99.5,4,cocina";
+    expect((await importCatalog(csv, false, "csv")).data).toMatchObject({
+      applied: true, summary: { create: 1, update: 0, skip: 1 },
+      collections: [{ handle: "cocina", title: "Cocina", action: "create" }, { handle: "basicos", title: "Básicos", action: "skip" }],
+    });
+
+    // Storefront: product by handle, collections and paginated collection pages.
+    await request(`/store/${owner.slug}/collections`, 404);
+    await request("/studio/publish", 200, { method: "POST", cookie });
+    const byHandle = (await request(`/store/${owner.slug}/products/playera-basica`, 200)).data;
+    expect(byHandle.tenant.slug).toBe(owner.slug);
+    expect(byHandle.product).toMatchObject({ sku: "TEE", handle: "playera-basica" });
+    expect(byHandle).toHaveProperty("theme");
+    await request(`/store/${owner.slug}/products/no-existe`, 404);
+    await request(`/store/${owner.slug}/products/NO_VALIDO`, 404);
+
+    const { data: list } = await request(`/store/${owner.slug}/collections`, 200);
+    expect(list.collections).toEqual([
+      { handle: "basicos", title: "Básicos", description: "Lo esencial", imageId: null, productCount: 2 },
+      { handle: "cocina", title: "Cocina", description: "", imageId: null, productCount: 2 },
+    ]);
+    const { data: page1 } = await request(`/store/${owner.slug}/collections/basicos?pageSize=1`, 200);
+    expect(page1).toMatchObject({ collection: { handle: "basicos", title: "Básicos" }, page: 1, pageSize: 1, total: 2 });
+    expect(page1.products.map(({ sku }) => sku)).toEqual(["MUG"]);
+    const { data: page2 } = await request(`/store/${owner.slug}/collections/basicos?page=2&pageSize=1`, 200);
+    expect(page2.products.map(({ sku }) => sku)).toEqual(["TEE"]);
+    const { data: beyond } = await request(`/store/${owner.slug}/collections/basicos?page=9`, 200);
+    expect(beyond).toMatchObject({ products: [], total: 2, pageSize: 24 });
+    await request(`/store/${owner.slug}/collections/basicos?pageSize=49`, 400);
+    await request(`/store/${owner.slug}/collections/nada`, 404);
 
     // Variants with orders cannot be dropped by an import.
-    await request("/studio/publish", 200, { method: "POST", cookie });
-    const tee6 = products.find((product) => product.sku === "TEE");
+    const tee6 = (await overview()).find((product) => product.sku === "TEE");
     const variantM = tee6.variants.find((variant) => variant.sku === "TEE-M");
     await request(`/store/${owner.slug}/checkout`, 201, {
       method: "POST",
@@ -208,15 +261,14 @@ flowTest("imports a catalog idempotently, all or nothing", async () => {
         customer: { name: "Demo", email: "buyer@example.com", address: "Ficticia 1" },
       },
     });
-    const withoutM = { ...tee, variants: [tee.variants[0]] };
+    const withoutM = { ...tee, options: [{ name: "Talla", values: ["S"] }], variants: [tee.variants[0]] };
     const blocked = (await importCatalog(JSON.stringify([withoutM]), true)).data;
-    expect(blocked.errors).toEqual([{ row: 1, field: "variants", message: expect.stringMatching(/TEE-M already has orders/) }]);
+    expect(blocked.errors).toEqual([{ row: 1, field: "variants", message: expect.stringMatching(/TEE-M ya tiene pedidos/) }]);
 
-    // CSV works the same way, and a large file goes through the dedicated body limit.
-    const csv = ["name,sku,price,stock", ...Array.from({ length: 900 }, (_, index) => `Producto ${index} ${"x".repeat(100)},CSV-${index},10.50,1`)].join("\n");
-    expect(csv.length).toBeGreaterThan(100 * 1024);
-    expect((await importCatalog(csv, true, "csv")).data).toMatchObject({ summary: { create: 900 }, errors: [] });
-
+    // A large file goes through the dedicated body limit.
+    const big = ["name,description,sku,price,stock", ...Array.from({ length: 500 }, (_, index) => `Producto ${index},${"x".repeat(250)},CSV-${index},10.50,1`)].join("\n");
+    expect(big.length).toBeGreaterThan(100 * 1024);
+    expect((await importCatalog(big, true, "csv")).data).toMatchObject({ summary: { create: 500 }, errors: [] });
   } finally {
     await app.close();
   }

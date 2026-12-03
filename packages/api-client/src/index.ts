@@ -54,6 +54,8 @@ export interface ProductInput {
 
 export interface Product {
   id: string;
+  /** URL slug, unique per store. Derived from the name when the product is created. */
+  handle: string;
   name: string;
   description: string;
   sku: string;
@@ -87,6 +89,35 @@ export interface Store {
   tenant: Tenant;
   products: Product[];
   theme: AppearanceTheme | null;
+}
+
+export interface StoreProductPage {
+  tenant: Tenant;
+  product: Product;
+  theme: AppearanceTheme | null;
+}
+
+export interface Collection {
+  handle: string;
+  title: string;
+  description: string;
+  imageId: string | null;
+}
+
+export interface StoreCollections {
+  tenant: Tenant;
+  theme: AppearanceTheme | null;
+  collections: (Collection & { productCount: number })[];
+}
+
+export interface StoreCollectionPage {
+  tenant: Tenant;
+  theme: AppearanceTheme | null;
+  collection: Collection;
+  products: Product[];
+  page: number;
+  pageSize: number;
+  total: number;
 }
 
 export type ThemeScope = "studio" | "storefront";
@@ -206,6 +237,7 @@ export interface CatalogImportResult {
   applied: boolean;
   summary: Record<CatalogImportAction, number>;
   items: { row: number; sku: string; name: string; action: CatalogImportAction }[];
+  collections: { handle: string; title: string; action: CatalogImportAction }[];
   /** row is 1-based: product index in JSON, file line in CSV (header = 1). row 0 = the whole file. */
   errors: { row: number; field?: string; message: string }[];
 }
@@ -365,6 +397,15 @@ export const api = {
       body: { status: "fulfilled" },
     }),
   store: (slug: string, signal?: AbortSignal) => request<Store>(`/store/${encodeURIComponent(slug)}`, { signal }),
+  storeProduct: (slug: string, handle: string, signal?: AbortSignal) =>
+    request<StoreProductPage>(`/store/${encodeURIComponent(slug)}/products/${encodeURIComponent(handle)}`, { signal }),
+  storeCollections: (slug: string, signal?: AbortSignal) =>
+    request<StoreCollections>(`/store/${encodeURIComponent(slug)}/collections`, { signal }),
+  storeCollection: (slug: string, handle: string, { page = 1, pageSize = 24 }: { page?: number; pageSize?: number } = {}, signal?: AbortSignal) =>
+    request<StoreCollectionPage>(
+      `/store/${encodeURIComponent(slug)}/collections/${encodeURIComponent(handle)}?page=${page}&pageSize=${pageSize}`,
+      { signal },
+    ),
   checkout: (slug: string, body: CheckoutInput) =>
     request<Order>(`/store/${encodeURIComponent(slug)}/checkout`, { method: "POST", body }),
   platform: (token: string) => request<PlatformOverview>("/platform/overview", { token }),

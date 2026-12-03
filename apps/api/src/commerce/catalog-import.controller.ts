@@ -1,10 +1,11 @@
 import { Body, ConflictException, Controller, Header, Headers, HttpCode, HttpStatus, Post } from "@nestjs/common";
 import { ApiCookieAuth, ApiTags } from "@nestjs/swagger";
-import { type TenantTransaction, withTenant } from "@vendelier/database";
+import { type TenantTransaction, setStockContext, withTenant } from "@vendelier/database";
 import { AuthService } from "./auth.service.js";
 import {
+  type ExistingCollection,
   type ImportError,
-  type ImportProduct,
+  type PlannedCollection,
   type PlannedProduct,
   parseCsvCatalog,
   parseJsonCatalog,
@@ -22,14 +23,26 @@ export class CatalogImportController {
 
   /**
    * Validates a catalog file and, unless `dryRun`, applies it in one transaction. All or nothing: when any row
-   * has an error nothing is written. Products are matched by SKU, so importing the same file twice is a no-op.
+   * has an error nothing is written. Products are matched by SKU and collections by handle, so importing the
+   * same file twice only skips.
    */
   @Post("import")
   @HttpCode(HttpStatus.OK)
   @Header("Cache-Control", "no-store")
   async import(@Headers("cookie") cookie: string | undefined, @Body() input: CatalogImportDto) {
-    const { tenantId } = await this.auth.requireSession(cookie, ["owner", "admin", "catalog"]);
+    const { tenantId, userId } = await this.auth.requireSession(cookie, ["owner", "admin", "catalog"]);
     const parsed = input.format === "json" ? parseJsonCatalog(input.content) : parseCsvCatalog(input.content);
+    if (!parsed.catalog) {
+      return {
+        dryRun: input.dryRun,
+        applied: false,
+        summary: { create: 0, update: 0, skip: 0 },
+        items: [],
+        collections: [],
+        errors: parsed.errors,
+      };
+    }
+    const catalog = parsed.catalog;
 
     return withTenant(this.database.connection, tenantId, async (tx) => {
       // One import at a time per store, so two uploads cannot interleave their SKU checks.
@@ -37,42 +50,55 @@ export class CatalogImportController {
       await tx.$queryRaw`
         SELECT 1 AS locked FROM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(${lockKey}, 0))
       `;
-      const existing = await tx.product.findMany({
-        where: { tenantId },
-        select: {
-          id: true,
-          name: true,
-          description: true,
-          sku: true,
-          priceCents: true,
-          stock: true,
-          options: {
-            orderBy: { position: "asc" },
-            select: { name: true, values: { orderBy: { position: "asc" }, select: { value: true } } },
+      const [existing, existingCollections] = await Promise.all([
+        tx.product.findMany({
+          where: { tenantId },
+          select: {
+            id: true,
+            handle: true,
+            name: true,
+            description: true,
+            sku: true,
+            priceCents: true,
+            stock: true,
+            options: {
+              orderBy: { position: "asc" },
+              select: { name: true, values: { orderBy: { position: "asc" }, select: { value: true } } },
+            },
+            variants: {
+              select: { id: true, title: true, sku: true, priceCents: true, stock: true, selectedOptions: true },
+            },
           },
-          variants: {
-            select: { id: true, title: true, sku: true, priceCents: true, stock: true, selectedOptions: true },
-          },
-        },
-      });
-      const { plan, errors: planErrors } = planImport(parsed.products, existing);
-      const errors = [...parsed.errors, ...planErrors, ...await removedVariantsWithOrders(tx, tenantId, plan)]
+        }),
+        loadCollections(tx, tenantId),
+      ]);
+      const plan = planImport(catalog, existing, existingCollections);
+      const errors = [...plan.errors, ...await removedVariantsWithOrders(tx, tenantId, plan.products)]
         .sort((a, b) => a.row - b.row);
       const applied = errors.length === 0 && !input.dryRun;
       if (applied) {
-        for (const item of plan) {
-          await applyProduct(tx, tenantId, item);
+        await setStockContext(tx, { reason: "import", actorId: userId, note: `Importación ${input.format.toUpperCase()}` });
+        const productIds = new Map(existing.map(({ sku, id }) => [sku, id]));
+        for (const item of plan.products) {
+          productIds.set(item.product.sku, await applyProduct(tx, tenantId, item));
+        }
+        // New collections go after the existing ones, in file order; existing ones keep their place.
+        let nextPosition = Math.max(-1, ...existingCollections.map(({ position }) => position)) + 1;
+        for (const item of plan.collections) {
+          await applyCollection(tx, tenantId, item, productIds, item.action === "create" ? nextPosition++ : 0);
         }
       }
+      const count = (list: { action: string }[], action: string) => list.filter((item) => item.action === action).length;
       return {
         dryRun: input.dryRun,
         applied,
         summary: {
-          create: plan.filter(({ action }) => action === "create").length,
-          update: plan.filter(({ action }) => action === "update").length,
-          skip: plan.filter(({ action }) => action === "skip").length,
+          create: count(plan.products, "create"),
+          update: count(plan.products, "update"),
+          skip: count(plan.products, "skip"),
         },
-        items: plan.map(({ product, action }) => ({ row: product.row, sku: product.sku, name: product.name, action })),
+        items: plan.products.map(({ product, action }) => ({ row: product.row, sku: product.sku, name: product.name, action })),
+        collections: plan.collections.map(({ collection, title, action }) => ({ handle: collection.handle, title, action })),
         errors,
       };
     }).catch((error: unknown) => {
@@ -82,6 +108,21 @@ export class CatalogImportController {
       throw error;
     });
   }
+}
+
+async function loadCollections(tx: TenantTransaction, tenantId: string): Promise<ExistingCollection[]> {
+  const collections = await tx.collection.findMany({
+    where: { tenantId },
+    select: {
+      id: true,
+      handle: true,
+      title: true,
+      description: true,
+      position: true,
+      products: { orderBy: [{ position: "asc" }, { productId: "asc" }], select: { product: { select: { sku: true } } } },
+    },
+  });
+  return collections.map(({ products, ...collection }) => ({ ...collection, products: products.map(({ product }) => product.sku) }));
 }
 
 async function removedVariantsWithOrders(tx: TenantTransaction, tenantId: string, plan: PlannedProduct[]) {
@@ -100,25 +141,28 @@ async function removedVariantsWithOrders(tx: TenantTransaction, tenantId: string
     return {
       row: item.product.row,
       field: "variants",
-      message: `The variant ${sku} already has orders and cannot be removed; keep it in the file.`,
+      message: `La variante ${sku} ya tiene pedidos y no se puede quitar; mantenla en el archivo.`,
     };
   });
 }
 
-async function applyProduct(tx: TenantTransaction, tenantId: string, { product, action, existing, removedVariantIds, optionsChanged }: PlannedProduct) {
-  if (action === "skip") {
-    return;
+async function applyProduct(tx: TenantTransaction, tenantId: string, planned: PlannedProduct): Promise<string> {
+  const { product, action, existing, removedVariantIds, optionsChanged, handle } = planned;
+  if (action === "skip" && existing) {
+    return existing.id;
   }
   const base = {
     name: product.name,
     description: product.description,
     priceCents: product.priceCents,
     stock: product.stock,
+    ...(handle ? { handle } : {}),
   };
   let productId: string;
-  if (action === "create" || !existing) {
+  if (!existing) {
+    // An empty handle lets the database derive a unique one from the name.
     ({ id: productId } = await tx.product.create({
-      data: { ...base, sku: product.sku, tenantId },
+      data: { ...base, handle: handle ?? "", sku: product.sku, tenantId },
       select: { id: true },
     }));
   } else {
@@ -128,21 +172,30 @@ async function applyProduct(tx: TenantTransaction, tenantId: string, { product, 
 
   if (optionsChanged) {
     await tx.productOption.deleteMany({ where: { tenantId, productId } });
-    await createOptions(tx, tenantId, productId, product);
+    for (const [position, option] of product.options.entries()) {
+      const { id: optionId } = await tx.productOption.create({
+        data: { tenantId, productId, name: option.name, position },
+        select: { id: true },
+      });
+      await tx.productOptionValue.createMany({
+        data: option.values.map((value, valuePosition) => ({ tenantId, optionId, value, position: valuePosition })),
+      });
+    }
   }
 
   if (removedVariantIds.length > 0) {
     await tx.productVariant.deleteMany({ where: { tenantId, productId, id: { in: removedVariantIds } } });
   }
   const current = new Map((existing?.variants ?? []).map((variant) => [variant.sku, variant]));
-  const renamed = product.variants.filter((variant) => {
-    const before = current.get(variant.sku);
-    return before && before.title !== variant.title;
-  });
   // Titles are unique per product: park renamed variants on a temporary title so swaps cannot collide.
-  for (const variant of renamed) {
-    const { id } = current.get(variant.sku)!;
-    await tx.productVariant.update({ where: { tenantId_id: { tenantId, id } }, data: { title: `__import__${id}` } });
+  for (const variant of product.variants) {
+    const before = current.get(variant.sku);
+    if (before && before.title !== variant.title) {
+      await tx.productVariant.update({
+        where: { tenantId_id: { tenantId, id: before.id } },
+        data: { title: `__import__${before.id}` },
+      });
+    }
   }
   for (const variant of product.variants) {
     const data = {
@@ -158,16 +211,34 @@ async function applyProduct(tx: TenantTransaction, tenantId: string, { product, 
       await tx.productVariant.create({ data: { ...data, sku: variant.sku, tenantId, productId } });
     }
   }
+  return productId;
 }
 
-async function createOptions(tx: TenantTransaction, tenantId: string, productId: string, product: ImportProduct) {
-  for (const [position, option] of product.options.entries()) {
-    const { id: optionId } = await tx.productOption.create({
-      data: { tenantId, productId, name: option.name, position },
-      select: { id: true },
-    });
-    await tx.productOptionValue.createMany({
-      data: option.values.map((value, valuePosition) => ({ tenantId, optionId, value, position: valuePosition })),
-    });
+async function applyCollection(
+  tx: TenantTransaction,
+  tenantId: string,
+  { collection: { handle }, action, existing, title, description, members }: PlannedCollection,
+  productIds: Map<string, string>,
+  position: number,
+) {
+  if (action === "skip") {
+    return;
   }
+  let collectionId: string;
+  if (!existing) {
+    ({ id: collectionId } = await tx.collection.create({
+      data: { tenantId, handle, title, description, position },
+      select: { id: true },
+    }));
+  } else {
+    collectionId = existing.id;
+    await tx.collection.update({
+      where: { tenantId_id: { tenantId, id: collectionId } },
+      data: { title, description, updatedAt: new Date() },
+    });
+    await tx.collectionProduct.deleteMany({ where: { tenantId, collectionId } });
+  }
+  await tx.collectionProduct.createMany({
+    data: members.map((sku, index) => ({ tenantId, collectionId, productId: productIds.get(sku)!, position: index })),
+  });
 }
