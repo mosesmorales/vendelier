@@ -6,6 +6,7 @@ import {
   storeAtelierUrl,
   storeMediaUrl,
   storefrontUrl,
+  storeProductUrl,
   type Order,
   type Product,
   type ProductVariant,
@@ -17,6 +18,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { CatalogueToolbar, filterCatalogue, Filters, initialFilters, ProductCard } from "./catalogue";
 import { CartPanel, ProductDetail } from "./purchase-panel";
+import { CollectionNav } from "./store-shell";
 import { lineKey, maxOrderQuantity, useCart } from "./use-cart";
 
 function subscribeToHash(notify: () => void) {
@@ -201,6 +203,7 @@ export function Storefront({ slug }: { slug: string }) {
         {theme?.bannerId && (
           <MediaImage src={storeMediaUrl(slug, theme.bannerId)} alt="" className="mb-3 h-16 w-full rounded-panel bg-inset sm:mb-5 sm:h-24" sizes="(max-width: 640px) 94vw, 1312px" />
         )}
+        {store && <CollectionNav slug={slug} />}
         {loading && <p role="status" className={panelClass}>Cargando catálogo…</p>}
         {error && (
           <div className="mb-4 grid justify-items-start gap-3">
@@ -265,6 +268,7 @@ export function Storefront({ slug }: { slug: string }) {
                       }
                       maxQuantity={availableToAdd(selected, selectedVariant)}
                       disabled={locked || Boolean(order)}
+                      pageHref={selected.handle ? storeProductUrl(slug, selected.handle) : undefined}
                       onAdd={(extra, fromPointer) => {
                         addToCart(selected, selectedVariant, extra, fromPointer);
                         navigateToPanel("#carrito");

@@ -14,6 +14,7 @@ const channel = process.env.PLAYWRIGHT_CHANNEL ?? (process.platform === "win32" 
 
 export default defineConfig({
   testDir: "tests/e2e",
+  globalSetup: "./tests/e2e/global-setup.ts",
   // The flows write to the shared demo database (orders, theme revisions): run them one at a time.
   fullyParallel: false,
   workers: 1,

@@ -120,6 +120,8 @@ export interface StoreCollectionPage {
   total: number;
 }
 
+export const collectionPageSize = 24;
+
 export type ThemeScope = "studio" | "storefront";
 export type ThemeMode = "light" | "dark";
 
@@ -283,6 +285,10 @@ export function websiteLoginUrl() {
 
 export const storeUrl = (slug: string) =>
   `${storefrontUrl}/${encodeURIComponent(slug)}`;
+export const storeProductUrl = (slug: string, handle: string) =>
+  `${storeUrl(slug)}/p/${encodeURIComponent(handle)}`;
+export const storeCollectionUrl = (slug: string, handle: string, page = 1) =>
+  `${storeUrl(slug)}/c/${encodeURIComponent(handle)}${page > 1 ? `?page=${page}` : ""}`;
 
 const apiUrl = "/api";
 
@@ -401,7 +407,7 @@ export const api = {
     request<StoreProductPage>(`/store/${encodeURIComponent(slug)}/products/${encodeURIComponent(handle)}`, { signal }),
   storeCollections: (slug: string, signal?: AbortSignal) =>
     request<StoreCollections>(`/store/${encodeURIComponent(slug)}/collections`, { signal }),
-  storeCollection: (slug: string, handle: string, { page = 1, pageSize = 24 }: { page?: number; pageSize?: number } = {}, signal?: AbortSignal) =>
+  storeCollection: (slug: string, handle: string, { page = 1, pageSize = collectionPageSize }: { page?: number; pageSize?: number } = {}, signal?: AbortSignal) =>
     request<StoreCollectionPage>(
       `/store/${encodeURIComponent(slug)}/collections/${encodeURIComponent(handle)}?page=${page}&pageSize=${pageSize}`,
       { signal },
