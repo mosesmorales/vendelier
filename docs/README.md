@@ -8,6 +8,7 @@
 | [architecture/foundations.md](architecture/foundations.md) | Responsabilidades por frente, contratos vigentes, hitos del MVP. |
 | [architecture/branding-media.md](architecture/branding-media.md) | Apariencia y marca por empresa, importación y almacenamiento de imágenes. |
 | [database/local.md](database/local.md) | PostgreSQL local, migraciones, seeds, roles y aislamiento. |
+| [database/store-packages.md](database/store-packages.md) | Formato `store.json` (seed e importación de catálogo), fotos demo, colecciones y movimientos de inventario. |
 | [adr/](adr/README.md) | Decisiones de arquitectura (separación de apps, RLS, variantes, auditoría, RBAC, Liquid). |
 | [../resources/Vendelier_Plan_Maestro_Adaptativo.md](../resources/Vendelier_Plan_Maestro_Adaptativo.md) | Plan adaptativo v1.1: temas Liquid, módulos de API, criterios de aceptación del MVP. |
 | [../resources/Vendelier_Plan_Maestro_Implementacion.pdf](../resources/Vendelier_Plan_Maestro_Implementacion.pdf) | Plan maestro v2.0 (especificación, no estado). |

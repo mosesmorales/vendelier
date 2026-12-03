@@ -1,0 +1,123 @@
+{
+  "$schema": "../store.schema.json",
+  "schemaVersion": 1,
+  "store": {
+    "slug": "casa-studio",
+    "name": "Casa Studio",
+    "tagline": "Objetos de hogar hechos a mano",
+    "ownerEmail": "owner@casastudio.mx",
+    "colors": { "accent": "#7A4E2D", "surface": "#F3E9DE" }
+  },
+  "theme": {
+    "id": "atelier",
+    "version": "1.0.0",
+    "config": {
+      "settings": { "bodyFont": "serif", "headingFont": "serif", "cornerStyle": "rounded" },
+      "groups": {
+        "footer": {
+          "sections": { "footer": { "type": "footer", "settings": { "text": "Piezas hechas a mano en pequeños lotes.", "showPoweredBy": true } } },
+          "order": ["footer"]
+        }
+      },
+      "templates": {
+        "index": {
+          "sections": {
+            "hero_01": {
+              "type": "hero",
+              "settings": {
+                "title": "Objetos de hogar hechos a mano",
+                "subtitle": "Cerámica, textiles y madera para tu casa.",
+                "buttonText": "",
+                "buttonUrl": "",
+                "alignment": "center"
+              }
+            },
+            "story_01": {
+              "type": "rich-text",
+              "settings": {
+                "heading": "Hecho con calma",
+                "body": "Cada pieza pasa por las manos de quien la crea. Por eso no hay dos iguales.",
+                "alignment": "center"
+              }
+            },
+            "featured_01": {
+              "type": "featured-products",
+              "settings": { "title": "Colección del taller", "limit": 6, "columns": "3", "showDescription": true }
+            }
+          },
+          "order": ["hero_01", "story_01", "featured_01"]
+        }
+      }
+    }
+  },
+  "collections": [
+    {
+      "handle": "iluminacion-y-aromas",
+      "title": "Iluminación y aromas",
+      "description": "Luz cálida y velas para crear ambiente.",
+      "products": ["CS-LAMP-01", "CS-CAND-03"]
+    },
+    {
+      "handle": "mesa",
+      "title": "Mesa",
+      "description": "Cerámica de alta temperatura para todos los días.",
+      "products": ["CS-MUG-02"]
+    }
+  ],
+  "products": [
+    {
+      "sku": "CS-LAMP-01",
+      "handle": "lampara-mesa-arcilla",
+      "name": "Lámpara Mesa Arcilla",
+      "description": "Base torneada a mano con pantalla de lino natural y luz cálida.",
+      "priceCents": 329000,
+      "options": [{ "name": "Acabado", "values": ["Arena", "Terracota"] }],
+      "variants": [
+        { "title": "Arena", "sku": "CS-LAMP-ARN", "priceCents": 329000, "stock": 7, "selectedOptions": { "Acabado": "Arena" } },
+        { "title": "Terracota", "sku": "CS-LAMP-TER", "priceCents": 349000, "stock": 4, "selectedOptions": { "Acabado": "Terracota" } }
+      ]
+    },
+    {
+      "sku": "CS-MUG-02",
+      "handle": "set-2-tazas-gres",
+      "name": "Set 2 Tazas Gres",
+      "description": "Cerámica de alta temperatura apta para lavavajillas.",
+      "priceCents": 68000,
+      "options": [{ "name": "Esmalte", "values": ["Hueso", "Obsidiana"] }],
+      "variants": [
+        { "title": "Hueso", "sku": "CS-MUG-HUE", "priceCents": 68000, "stock": 12, "selectedOptions": { "Esmalte": "Hueso" } },
+        { "title": "Obsidiana", "sku": "CS-MUG-OBS", "priceCents": 68000, "stock": 8, "selectedOptions": { "Esmalte": "Obsidiana" } }
+      ]
+    },
+    {
+      "sku": "CS-CAND-03",
+      "handle": "vela-aromatica-cedro",
+      "name": "Vela Aromática Cedro",
+      "description": "Cera de soya con mecha de algodón y aroma a cedro y ámbar. 45 horas de duración.",
+      "priceCents": 42000,
+      "stock": 25
+    }
+  ],
+  "orders": [
+    {
+      "suffix": "1001", "status": "fulfilled", "daysAgo": 18,
+      "customer": { "name": "Sofía Ramírez", "email": "sofia@ejemplo.mx", "address": "Av. Reforma 220, CDMX" },
+      "items": [{ "sku": "CS-LAMP-ARN", "quantity": 1 }, { "sku": "CS-CAND-03", "quantity": 2 }]
+    },
+    {
+      "suffix": "1002", "status": "pending", "daysAgo": 3,
+      "customer": { "name": "Diego Morales", "email": "diego@ejemplo.mx", "address": "Calle Morelos 45, Guadalajara" },
+      "items": [{ "sku": "CS-LAMP-TER", "quantity": 1 }]
+    },
+    {
+      "suffix": "1003", "status": "fulfilled", "daysAgo": 11,
+      "customer": { "name": "Mateo Herrera", "email": "mateo@ejemplo.mx", "address": "Blvd. Díaz Ordaz 902, Monterrey" },
+      "items": [{ "sku": "CS-MUG-HUE", "quantity": 2 }]
+    },
+    {
+      "suffix": "1004", "status": "pending", "daysAgo": 1,
+      "customer": { "name": "Valeria Núñez", "email": "valeria@ejemplo.mx", "address": "Calle 5 de Mayo 118, Puebla" },
+      "items": [{ "sku": "CS-MUG-OBS", "quantity": 1 }, { "sku": "CS-CAND-03", "quantity": 1 }]
+    }
+  ]
+}

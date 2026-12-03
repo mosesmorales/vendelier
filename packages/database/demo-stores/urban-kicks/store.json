@@ -1,0 +1,117 @@
+{
+  "$schema": "../store.schema.json",
+  "schemaVersion": 1,
+  "store": {
+    "slug": "urban-kicks",
+    "name": "Urban Kicks",
+    "tagline": "Calzado y accesorios urbanos",
+    "ownerEmail": "owner@urbankicks.mx",
+    "colors": { "accent": "#4A6B11", "surface": "#F4F2ED" }
+  },
+  "theme": {
+    "id": "atelier",
+    "version": "1.0.0",
+    "config": {
+      "settings": { "bodyFont": "system", "headingFont": "system", "cornerStyle": "square" },
+      "groups": {
+        "header": {
+          "sections": { "header": { "type": "header", "settings": { "tagline": "Calzado y accesorios urbanos" } } },
+          "order": ["header"]
+        }
+      },
+      "templates": {
+        "index": {
+          "sections": {
+            "hero_01": {
+              "type": "hero",
+              "settings": {
+                "title": "Nueva temporada, nuevo paso",
+                "subtitle": "Calzado y accesorios urbanos",
+                "buttonText": "Comprar ahora",
+                "buttonUrl": "/tiendas/urban-kicks",
+                "alignment": "left"
+              }
+            },
+            "featured_01": {
+              "type": "featured-products",
+              "settings": { "title": "Lo más buscado", "limit": 8, "columns": "4", "showDescription": false }
+            }
+          },
+          "order": ["hero_01", "featured_01"]
+        }
+      }
+    }
+  },
+  "collections": [
+    {
+      "handle": "calzado",
+      "title": "Calzado",
+      "description": "Tenis para el día a día en la ciudad.",
+      "products": ["UK-VOLTA-01"]
+    },
+    {
+      "handle": "accesorios",
+      "title": "Accesorios",
+      "description": "Gorras y calcetas para completar el look.",
+      "products": ["UK-CAP-02", "UK-SOCK-03"]
+    }
+  ],
+  "products": [
+    {
+      "sku": "UK-VOLTA-01",
+      "handle": "tenis-volta-runner",
+      "name": "Tenis Volta Runner",
+      "description": "Silueta urbana ligera con suela de doble densidad para uso diario.",
+      "priceCents": 249900,
+      "options": [{ "name": "Talla", "values": ["25 MX", "26 MX", "27 MX", "28 MX"] }],
+      "variants": [
+        { "title": "25 MX", "sku": "UK-VOLTA-25", "priceCents": 249900, "stock": 5, "selectedOptions": { "Talla": "25 MX" } },
+        { "title": "26 MX", "sku": "UK-VOLTA-26", "priceCents": 249900, "stock": 8, "selectedOptions": { "Talla": "26 MX" } },
+        { "title": "27 MX", "sku": "UK-VOLTA-27", "priceCents": 249900, "stock": 6, "selectedOptions": { "Talla": "27 MX" } },
+        { "title": "28 MX", "sku": "UK-VOLTA-28", "priceCents": 249900, "stock": 0, "selectedOptions": { "Talla": "28 MX" } }
+      ]
+    },
+    {
+      "sku": "UK-CAP-02",
+      "handle": "gorra-street-twill",
+      "name": "Gorra Street Twill",
+      "description": "Algodón cepillado con visera curva y ajuste posterior metálico.",
+      "priceCents": 54900,
+      "options": [{ "name": "Color", "values": ["Negro", "Oliva"] }],
+      "variants": [
+        { "title": "Negro", "sku": "UK-CAP-BLK", "priceCents": 54900, "stock": 12, "selectedOptions": { "Color": "Negro" } },
+        { "title": "Oliva", "sku": "UK-CAP-OLV", "priceCents": 54900, "stock": 6, "selectedOptions": { "Color": "Oliva" } }
+      ]
+    },
+    {
+      "sku": "UK-SOCK-03",
+      "handle": "calcetas-pack-3",
+      "name": "Calcetas Pack 3",
+      "description": "Tres pares de algodón peinado con refuerzo en talón y puntera.",
+      "priceCents": 32900,
+      "stock": 40
+    }
+  ],
+  "orders": [
+    {
+      "suffix": "1001", "status": "fulfilled", "daysAgo": 21,
+      "customer": { "name": "Sofía Ramírez", "email": "sofia@ejemplo.mx", "address": "Av. Reforma 220, CDMX" },
+      "items": [{ "sku": "UK-VOLTA-26", "quantity": 1 }, { "sku": "UK-SOCK-03", "quantity": 2 }]
+    },
+    {
+      "suffix": "1002", "status": "pending", "daysAgo": 2,
+      "customer": { "name": "Diego Morales", "email": "diego@ejemplo.mx", "address": "Calle Morelos 45, Guadalajara" },
+      "items": [{ "sku": "UK-VOLTA-27", "quantity": 1 }]
+    },
+    {
+      "suffix": "1003", "status": "fulfilled", "daysAgo": 9,
+      "customer": { "name": "Valeria Núñez", "email": "valeria@ejemplo.mx", "address": "Calle 5 de Mayo 118, Puebla" },
+      "items": [{ "sku": "UK-CAP-BLK", "quantity": 2 }]
+    },
+    {
+      "suffix": "1004", "status": "pending", "daysAgo": 0,
+      "customer": { "name": "Mateo Herrera", "email": "mateo@ejemplo.mx", "address": "Blvd. Díaz Ordaz 902, Monterrey" },
+      "items": [{ "sku": "UK-VOLTA-25", "quantity": 1 }, { "sku": "UK-CAP-OLV", "quantity": 1 }]
+    }
+  ]
+}

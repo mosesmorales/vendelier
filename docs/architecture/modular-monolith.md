@@ -37,6 +37,7 @@ flowchart LR
 | `VENDELIER_ORIGIN` | Backend | Origen HTTP(S) público del frontend (ej. `https://vendelier.example.com`). Se usa para validar el encabezado `Origin` en escrituras. |
 | `SESSION_COOKIE_SECURE` | Backend | Usa `true` con HTTPS para que la cookie de sesión se envíe solo por conexiones seguras. |
 | `DATABASE_URL`, `SESSION_SECRET`, `DEMO_ADMIN_TOKEN`, `MEDIA_*` | Backend | Conexión del rol de aplicación, secretos y almacenamiento multimedia. Consulta `.env.example`. |
+| `VENDELIER_DEMO_ASSETS` | Seed | Carpeta externa con fotos reales por tienda (`<carpeta>/<slug>/` y `credits.json`). Por defecto `../vendelier-fotos-demo`. Ver [paquetes de tienda](../database/store-packages.md#3-fotos-reales). |
 
 En desarrollo, `pnpm dev` inicia Next.js y NestJS en paralelo con recarga automática. La salud está en `/api/health` y Swagger en `/api/docs`.
 

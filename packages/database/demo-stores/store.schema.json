@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vendelier.local/schemas/store.schema.json",
+  "title": "Paquete de tienda Vendelier (store.json, versión 1)",
+  "description": "Ayuda de autocompletado para editores. La fuente de verdad es parseStorePackage en packages/database/src/store-package.ts, que además comprueba referencias cruzadas (SKU únicos, opciones de variantes, colecciones y pedidos).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "store", "products"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 1 },
+    "store": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slug", "name", "ownerEmail", "colors"],
+      "properties": {
+        "slug": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "maxLength": 63 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 160 },
+        "ownerEmail": { "type": "string", "format": "email" },
+        "colors": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["accent", "surface"],
+          "properties": {
+            "accent": { "$ref": "#/$defs/color" },
+            "surface": { "$ref": "#/$defs/color" }
+          }
+        }
+      }
+    },
+    "assets": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Archivos en VENDELIER_DEMO_ASSETS/<slug>/. Si se omiten, se buscan logo.* y banner.*.",
+      "properties": {
+        "logo": { "$ref": "#/$defs/asset" },
+        "banner": { "$ref": "#/$defs/asset" }
+      }
+    },
+    "theme": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "const": "atelier" },
+        "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+        "config": { "type": "object", "description": "Configuración parcial de Atelier (settings, groups, templates). Lo que falte lo completan los valores por defecto del tema." }
+      }
+    },
+    "collections": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["handle", "title"],
+        "properties": {
+          "handle": { "$ref": "#/$defs/handle" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "description": { "type": "string", "maxLength": 2000 },
+          "image": { "$ref": "#/$defs/asset" },
+          "products": { "type": "array", "maxItems": 500, "items": { "type": "string" }, "description": "SKU de producto (no de variante), en orden de aparición." }
+        }
+      }
+    },
+    "products": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sku", "name", "priceCents"],
+        "properties": {
+          "sku": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "handle": { "$ref": "#/$defs/handle", "description": "Si se omite, se deriva del nombre." },
+          "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "description": { "type": "string", "maxLength": 5000 },
+          "priceCents": { "$ref": "#/$defs/int" },
+          "stock": { "$ref": "#/$defs/int", "description": "Solo sin variantes; con variantes es la suma de ellas." },
+          "image": { "$ref": "#/$defs/asset", "description": "Si se omite, se busca <handle>.jpg/png/webp/avif/tiff." },
+          "options": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "values"],
+              "properties": {
+                "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+                "values": { "type": "array", "minItems": 1, "maxItems": 30, "items": { "type": "string", "minLength": 1, "maxLength": 60 } }
+              }
+            }
+          },
+          "variants": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["title", "sku", "priceCents", "stock", "selectedOptions"],
+              "properties": {
+                "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+                "sku": { "type": "string", "minLength": 1, "maxLength": 80 },
+                "priceCents": { "$ref": "#/$defs/int" },
+                "stock": { "$ref": "#/$defs/int" },
+                "selectedOptions": { "type": "object", "additionalProperties": { "type": "string" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "orders": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["suffix", "status", "daysAgo", "customer", "items"],
+        "properties": {
+          "suffix": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,20}$" },
+          "status": { "enum": ["pending", "fulfilled"] },
+          "daysAgo": { "type": "integer", "minimum": 0, "maximum": 3650 },
+          "customer": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "email", "address"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+              "email": { "type": "string", "format": "email" },
+              "address": { "type": "string", "minLength": 1, "maxLength": 300 }
+            }
+          },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["sku", "quantity"],
+              "properties": {
+                "sku": { "type": "string", "description": "SKU de variante, o de producto sin variantes." },
+                "quantity": { "type": "integer", "minimum": 1, "maximum": 1000 }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+    "handle": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "maxLength": 120 },
+    "int": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+    "asset": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\\.(?:[jJ][pP][eE]?[gG]|[pP][nN][gG]|[wW][eE][bB][pP]|[aA][vV][iI][fF]|[tT][iI][fF][fF]?)$" }
+  }
+}
